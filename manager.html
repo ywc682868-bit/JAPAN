@@ -194,9 +194,14 @@
             <span id="queue-unpaid-summary" class="text-xs font-bold text-[#B08889]"></span>
           </div>
         </div>
-        <button onclick="exportToExcel()" class="w-full sm:w-auto px-3 py-2 bg-[#8F9E93] text-white text-xs font-bold rounded-xl shadow-sm flex items-center justify-center gap-1.5">
-          <i class="fa-solid fa-file-excel text-sm"></i> 下載出貨清單 (Excel)
-        </button>
+        <div class="flex gap-2 w-full sm:w-auto">
+          <button onclick="exportToExcel()" class="flex-1 sm:flex-none px-3 py-2 bg-[#8F9E93] text-white text-xs font-bold rounded-xl shadow-sm flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-file-excel text-sm"></i> 下載出貨清單 (Excel)
+          </button>
+          <button onclick="openClearOrders()" class="flex-1 sm:flex-none px-3 py-2 bg-red-50 text-red-600 border border-red-200 text-xs font-bold rounded-xl shadow-sm flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-trash-can text-sm"></i> 清空排隊清單
+          </button>
+        </div>
       </div>
       <div class="overflow-x-auto -mx-3 sm:mx-0">
         <table class="w-full text-left text-xs sm:text-sm min-w-[680px] sm:min-w-full">
@@ -284,7 +289,7 @@
           <input type="hidden" id="edit-id">
           <input type="text" id="p-name" required placeholder="商品名稱" class="p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm focus:outline-none">
           <input type="text" id="p-spec" placeholder="規格/顏色" class="p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm focus:outline-none">
-          <input type="text" id="p-sizes" placeholder="可選尺寸（逗號隔開，例：100,110,120）" title="填了之後，客人下單要先選尺寸；不需要選尺寸就留空" class="p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm focus:outline-none">
+          <input type="text" id="p-sizes" placeholder="可選選項／尺寸（逗號隔開，例：100,110 或 12/18寄出,12/21寄出）" title="填了之後，客人下單要先選一個；各選項共用同一個現貨庫存。不需要選就留空" class="p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm focus:outline-none">
           <input type="number" id="p-price" required placeholder="售價 (NT$)" class="p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm focus:outline-none">
           <input type="text" id="p-category" required list="category-list" placeholder="分類名稱" class="p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm focus:outline-none">
           <datalist id="category-list">
@@ -312,12 +317,19 @@
           <span class="text-xs font-bold text-[#7A726E]">篩選顯示分類：</span>
           <div id="admin-category-filters" class="flex flex-wrap gap-1.5"></div>
         </div>
-        <span class="text-[11px] text-[#7A726E] flex items-center gap-1">
-          <i class="fa-solid fa-grip-vertical"></i> 可直接拖拉商品卡片調整前台排序
-        </span>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="drag-hint" class="text-[11px] text-[#7A726E] flex items-center gap-1">
+            <i class="fa-solid fa-grip-vertical"></i> 可直接拖拉商品卡片調整前台排序
+          </span>
+          <div class="flex bg-white border border-[#D5D0CC] rounded-xl p-0.5 gap-0.5">
+            <button type="button" id="pview-grid" onclick="setProductView('grid')" class="px-3 py-1 rounded-lg text-xs font-bold"><i class="fa-solid fa-table-cells-large mr-1"></i>卡片</button>
+            <button type="button" id="pview-list" onclick="setProductView('list')" class="px-3 py-1 rounded-lg text-xs font-bold"><i class="fa-solid fa-list-check mr-1"></i>清單</button>
+          </div>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4" id="admin-product-grid"></div>
+      <div id="admin-product-list" class="hidden"></div>
     </div>
   </div>
 
@@ -359,6 +371,26 @@
       <img id="procurement-image-full" src="" alt="" class="w-full rounded-2xl object-contain" style="max-height: 70vh;">
       <p id="procurement-image-caption" class="text-sm font-bold text-[#4A4543] text-center"></p>
       <button type="button" onclick="closeProcurementImage()" class="w-full py-2.5 bg-[#E2DEDA] text-[#4A4543] font-bold rounded-xl text-sm">關閉</button>
+    </div>
+  </div>
+
+  <!-- 清空排隊清單確認小卡 -->
+  <div id="clear-orders-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-50 flex items-center justify-center p-4" onclick="if(event.target===this) closeClearOrders()">
+    <div class="bg-[#F8F6F4] p-6 rounded-3xl shadow-2xl max-w-sm w-full border border-[#D5D0CC] space-y-4 text-center">
+      <div class="w-14 h-14 rounded-full flex items-center justify-center mx-auto bg-red-50 text-red-600">
+        <i class="fa-solid fa-triangle-exclamation text-2xl"></i>
+      </div>
+      <div class="space-y-1.5">
+        <h3 class="text-lg font-bold text-[#4A4543]">確定要清空全部排隊清單嗎？</h3>
+        <p id="clear-orders-sub" class="text-xs text-[#7A726E]"></p>
+        <p class="text-sm font-bold text-red-600">清空後無法復原！<br>請一定要先下載出貨清單 Excel 備份</p>
+      </div>
+      <div class="space-y-2">
+        <button type="button" id="btn-clear-with-download" onclick="clearAllOrders(true)" class="w-full py-3 bg-[#8F9E93] text-white font-bold rounded-xl text-sm shadow-sm"><i class="fa-solid fa-file-excel mr-1"></i>下載 Excel 後清空</button>
+        <button type="button" id="btn-clear-direct" onclick="clearAllOrders(false)" class="w-full py-3 bg-red-600 text-white font-bold rounded-xl text-sm shadow-sm"><i class="fa-solid fa-check mr-1"></i>我已下載，直接清空</button>
+        <button type="button" onclick="closeClearOrders()" class="w-full py-2.5 bg-[#E2DEDA] text-[#4A4543] font-bold rounded-xl text-xs">取消</button>
+      </div>
+      <p class="text-[11px] text-[#A39E9A]">只會刪除訂單；商品、現貨庫存、單價、已採購數和回頭客名單都不會動。</p>
     </div>
   </div>
 
@@ -488,6 +520,7 @@
         renderStoreModeUI();
         renderProducts();
         renderNotices();
+        renderProcurement();
       });
       onValue(ref(db, "catalog"), s => { catalog = s.val() || {}; catalogLoaded = true; renderAll(); });
       onValue(ref(db, "orders"), s => {
@@ -1446,7 +1479,7 @@
         categories.add(category);
 
         const sizes = parseSizes(prod.sizes);
-        (sizes.length ? sizes : [""]).forEach(size => {
+        (sizes.length ? sizes : [""]).forEach((size, sizeIndex) => {
           const rowKey = getSizeKey(prodId, size);
           map[rowKey] = {
             key: rowKey,
@@ -1458,7 +1491,8 @@
             category,
             defaultTwdPrice,
             priceBreakdown: { [defaultTwdPrice]: 0 },
-            totalQty: 0
+            totalQty: 0,
+            sizeIndex
           };
         });
       });
@@ -1504,7 +1538,11 @@
       const btnSortCustom = document.getElementById("btn-sort-custom");
       const sortActiveCls = "px-3 py-1 rounded-xl text-xs font-bold transition-all bg-[#B08889] text-white shadow-sm";
       const sortIdleCls = "px-3 py-1 rounded-xl text-xs font-bold transition-all bg-white text-[#7A726E] border border-[#D5D0CC]";
-      if (btnSortQty) btnSortQty.className = isQtySort ? sortActiveCls : sortIdleCls;
+      const stockOnlyMode = storeSettings.mode === "stock_only";
+      if (btnSortQty) {
+        btnSortQty.className = isQtySort ? sortActiveCls : sortIdleCls;
+        btnSortQty.innerText = stockOnlyMode ? "現貨庫存多→少" : "需求數量多→少";
+      }
       if (btnSortCustom) btnSortCustom.className = isQtySort ? sortIdleCls : sortActiveCls;
 
       const customIdx = (k) => {
@@ -1514,9 +1552,18 @@
         return idx === -1 ? 9999 : idx;
       };
 
+      // 結束連線（現貨制）時：有現貨的排前面、庫存多→少；同一商品的各選項排在一起
+      const stockOfRow = (k) => (map[k].productId && catalog[map[k].productId]) ? getProductStock(catalog[map[k].productId]) : 0;
       let sortedKeys = Object.keys(map);
       sortedKeys.sort((a, b) => {
         if (isQtySort) {
+          if (stockOnlyMode) {
+            const sd = stockOfRow(b) - stockOfRow(a);
+            if (sd !== 0) return sd;
+            if (map[a].productId && map[a].productId === map[b].productId) {
+              return (map[a].sizeIndex ?? 0) - (map[b].sizeIndex ?? 0);
+            }
+          }
           const diff = (map[b].totalQty || 0) - (map[a].totalQty || 0);
           if (diff !== 0) return diff;
         }
@@ -1549,6 +1596,9 @@
         const effectiveQty = getEffectiveQty(k, item.legacyKey, item.totalQty, isCookie);
         const subtotal = numericPrice * effectiveQty;
 
+        const prodSizesForRow = (item.productId && catalog[item.productId]) ? parseSizes(catalog[item.productId].sizes) : [];
+        // 分選項的商品：只有第一個選項那列可以填庫存，其他選項顯示「共用」
+        const isSharedFollower = !!(item.size && prodSizesForRow.length && prodSizesForRow[0] !== item.size);
         let stockValStr = "";
         if (item.productId && catalog[item.productId]) {
           const s = catalog[item.productId].stock;
@@ -1638,13 +1688,15 @@
           </td>
           <td class="p-2 sm:p-3 text-right font-bold text-[#7A726E]" id="qty-${k}">${item.totalQty}</td>
           <td class="p-2 sm:p-3 text-right">
-            <input type="number" min="0" id="input-stock-${k}" placeholder="0 (無現貨)" value="${stockValStr}" 
-              ${!item.productId ? 'disabled title="此歷史品項已不在商品管理中"' : (item.size ? 'disabled title="分尺寸的商品暫不支援現貨庫存（連線排隊不受影響）"' : '')}
+            ${isSharedFollower
+              ? `<span class="inline-block text-[11px] font-bold text-[#7A726E] bg-[#EFECE9] px-2 py-1 rounded-lg whitespace-nowrap" title="同一商品的各選項共用一個庫存，請在第一個選項那列修改">共用 ${stockValStr === "" ? 0 : stockValStr}</span>`
+              : `<input type="number" min="0" id="input-stock-${k}" placeholder="0 (無現貨)" value="${stockValStr}" 
+              ${!item.productId ? 'disabled title="此歷史品項已不在商品管理中"' : (item.size ? 'title="這個數量是各選項（尺寸／出貨日）共用的總庫存"' : '')}
               onfocus="activeStockKey='${k}'" 
               onblur="onStockBlur('${k}', '${item.productId || ''}', this.value)" 
               oninput="updateProductStockByRow('${k}', '${item.productId || ''}', this.value)" 
               style="background-color: #FFFFFF; border: 1px solid #D5D0CC; color: #4A4543;"
-              class="w-24 p-1 rounded-lg text-right text-xs font-bold focus:outline-none disabled:opacity-50">
+              class="w-24 p-1 rounded-lg text-right text-xs font-bold focus:outline-none disabled:opacity-50">${item.size && item.productId ? `<div class="text-[10px] text-[#A39E9A] mt-0.5 whitespace-nowrap">各選項共用</div>` : ''}`}
           </td>
           ${purchasedCellHtml}
           <td class="p-2 sm:p-3 text-right whitespace-nowrap">
@@ -1892,13 +1944,13 @@
     window.exportToExcel = function() {
       if (typeof XLSX === "undefined") {
         alert("Excel 元件尚未載入完成，請重新整理頁面後再試一次。");
-        return;
+        return false;
       }
 
       const allocatedOrders = computeOrderAllocations();
       if (allocatedOrders.length === 0) {
         alert("目前沒有任何訂單可以匯出。");
-        return;
+        return false;
       }
 
       const summaryRows = [];
@@ -1969,9 +2021,41 @@
 
       try {
         XLSX.writeFile(wb, fileName);
+        return true;
       } catch (err) {
         alert("下載失敗：" + err.message);
+        return false;
       }
+    };
+
+    // ===== 一鍵清空排隊清單 =====
+    window.openClearOrders = function() {
+      if (orders.length === 0) { alert("目前沒有任何訂單。"); return; }
+      const total = orders.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+      document.getElementById("clear-orders-sub").innerText = `目前共 ${orders.length} 筆訂單・合計 NT$ ${total.toLocaleString()}`;
+      document.getElementById("clear-orders-modal").classList.remove("hidden");
+    };
+
+    window.closeClearOrders = function() {
+      document.getElementById("clear-orders-modal").classList.add("hidden");
+    };
+
+    window.clearAllOrders = function(downloadFirst) {
+      if (downloadFirst) {
+        const ok = exportToExcel();
+        if (!ok) return; // 下載失敗就不清空
+      }
+      const btns = [document.getElementById("btn-clear-with-download"), document.getElementById("btn-clear-direct")];
+      btns.forEach(b => b && (b.disabled = true));
+      // 等下載開始後再清空
+      setTimeout(() => {
+        remove(ref(db, "orders")).then(() => {
+          closeClearOrders();
+          alert("已清空全部排隊清單。");
+        }).catch(err => {
+          alert("清空失敗：" + err.message);
+        }).finally(() => btns.forEach(b => b && (b.disabled = false)));
+      }, downloadFirst ? 1200 : 0);
     };
 
     window.filterAdminCategory = function(cat) {
@@ -2039,6 +2123,24 @@
       }
 
       const sortedIds = Object.keys(catalog).sort((a, b) => (catalog[a].order ?? 9999) - (catalog[b].order ?? 9999));
+
+      // 卡片／清單切換
+      [...selectedProducts].forEach(id => { if (!catalog[id]) selectedProducts.delete(id); });
+      const onV = "px-3 py-1 rounded-lg text-xs font-bold bg-[#B08889] text-white";
+      const offV = "px-3 py-1 rounded-lg text-xs font-bold text-[#7A726E]";
+      const pvGrid = document.getElementById("pview-grid"), pvList = document.getElementById("pview-list");
+      if (pvGrid) pvGrid.className = productView === "grid" ? onV : offV;
+      if (pvList) pvList.className = productView === "list" ? onV : offV;
+      document.getElementById("drag-hint")?.classList.toggle("hidden", productView === "list");
+      const listEl = document.getElementById("admin-product-list");
+      if (productView === "list") {
+        grid.classList.add("hidden");
+        if (listEl) listEl.classList.remove("hidden");
+        renderProductList(getVisibleProductIds(sortedIds));
+        return;
+      }
+      grid.classList.remove("hidden");
+      if (listEl) listEl.classList.add("hidden");
 
       sortedIds.forEach(id => {
         const item = catalog[id];
@@ -2123,6 +2225,123 @@
         `;
         grid.appendChild(card);
       });
+    }
+
+    // ===== 商品管理：清單模式（勾選後批次刪除／完售） =====
+    let productView = "grid";
+    try { productView = localStorage.getItem("productView") || "grid"; } catch (e) {}
+    const selectedProducts = new Set();
+
+    window.setProductView = function(v) {
+      productView = v;
+      try { localStorage.setItem("productView", v); } catch (e) {}
+      renderProducts();
+    };
+
+    function getVisibleProductIds(sortedIds) {
+      const ids = sortedIds || Object.keys(catalog).sort((a, b) => (catalog[a].order ?? 9999) - (catalog[b].order ?? 9999));
+      return ids.filter(id => currentAdminCategoryFilter === "全部" || (catalog[id].category || "未分類").trim() === currentAdminCategoryFilter);
+    }
+
+    window.toggleProductSelect = function(id, checked) {
+      const on = checked === undefined ? !selectedProducts.has(id) : checked;
+      if (on) selectedProducts.add(id); else selectedProducts.delete(id);
+      renderProducts();
+    };
+
+    window.toggleAllProducts = function(checked) {
+      getVisibleProductIds().forEach(id => checked ? selectedProducts.add(id) : selectedProducts.delete(id));
+      renderProducts();
+    };
+
+    window.clearProductSelection = function() {
+      selectedProducts.clear();
+      renderProducts();
+    };
+
+    function getSelectedProductIds() {
+      return [...selectedProducts].filter(id => catalog[id]);
+    }
+
+    window.bulkDeleteProducts = function() {
+      const ids = getSelectedProductIds();
+      if (ids.length === 0) return;
+      const names = ids.slice(0, 10).map(id => "・" + (catalog[id].name || "") + (catalog[id].spec ? `（${catalog[id].spec}）` : "")).join("\n");
+      const more = ids.length > 10 ? `\n…等共 ${ids.length} 項` : "";
+      if (!confirm(`確定要刪除這 ${ids.length} 項商品嗎？刪除後無法復原。\n（已經喊單的訂單不會被刪除）\n\n${names}${more}`)) return;
+      const updates = {};
+      ids.forEach(id => { updates[`catalog/${id}`] = null; });
+      update(ref(db), updates).then(() => {
+        selectedProducts.clear();
+        renderProducts();
+      }).catch(err => alert("刪除失敗：" + err.message));
+    };
+
+    window.bulkSetSoldOut = function(flag) {
+      const ids = getSelectedProductIds();
+      if (ids.length === 0) return;
+      const updates = {};
+      ids.forEach(id => { updates[`catalog/${id}/isOutOfStock`] = flag; });
+      update(ref(db), updates).catch(err => alert("更新失敗：" + err.message));
+    };
+
+    function renderProductList(ids) {
+      const listEl = document.getElementById("admin-product-list");
+      if (!listEl) return;
+      const selCount = ids.filter(id => selectedProducts.has(id)).length;
+      const totalSel = getSelectedProductIds().length;
+      const allChecked = ids.length > 0 && selCount === ids.length;
+      const isLiveMode = storeSettings.mode !== "stock_only";
+      const btn = "px-3 py-1.5 rounded-xl text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed";
+
+      const rows = ids.map(id => {
+        const item = catalog[id];
+        const sel = selectedProducts.has(id);
+        const stock = getProductStock(item);
+        const sizes = parseSizes(item.sizes);
+        let status, statusCls;
+        if (item.isOutOfStock) { status = "已完售/停止喊單"; statusCls = "bg-red-100 text-red-700"; }
+        else if (isLiveMode) { status = stock > 0 ? `可排隊・現貨 ${stock}` : "可排隊"; statusCls = "bg-green-100 text-green-700"; }
+        else { status = stock > 0 ? `現貨 ${stock}` : "無現貨 (0)"; statusCls = stock > 0 ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"; }
+        return `
+          <tr class="${sel ? '' : 'hover:bg-white'} cursor-pointer" style="${sel ? 'background-color: rgba(176, 136, 137, 0.15);' : ''}" onclick="if(!event.target.closest('input,button')) toggleProductSelect('${id}')">
+            <td class="p-2 text-center"><input type="checkbox" ${sel ? 'checked' : ''} onchange="toggleProductSelect('${id}', this.checked)" class="w-4 h-4 cursor-pointer" style="accent-color:#B08889;"></td>
+            <td class="p-1.5">${item.image ? `<img src="${item.image}" loading="lazy" class="w-11 h-11 object-contain bg-white rounded-lg border border-[#EFECE9]">` : `<div class="w-11 h-11 rounded-lg bg-[#EFECE9]"></div>`}</td>
+            <td class="p-2">
+              <div class="font-bold text-[#4A4543]">${escapeHtml(item.name || "")}</div>
+              ${item.spec || sizes.length ? `<div class="text-[11px] text-[#A39E9A]">${escapeHtml([item.spec, sizes.join("、")].filter(Boolean).join("｜"))}</div>` : ""}
+            </td>
+            <td class="p-2 text-xs text-[#7A726E] whitespace-nowrap">${escapeHtml((item.category || "未分類").trim())}${item.wallId ? ' <span class="text-[10px] text-[#B08889]">📷掃牆</span>' : ''}</td>
+            <td class="p-2 text-right font-bold text-[#B08889] whitespace-nowrap">NT$ ${item.price}</td>
+            <td class="p-2 text-center"><span class="text-[11px] px-2 py-0.5 rounded-full font-bold whitespace-nowrap ${statusCls}">${status}</span></td>
+            <td class="p-2 text-center"><button type="button" onclick="editProduct('${id}')" class="px-2.5 py-1 bg-[#EFECE9] text-[#4A4543] text-xs font-bold rounded-lg">修改</button></td>
+          </tr>`;
+      }).join("");
+
+      listEl.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2 mb-2 p-2.5 bg-[#EFECE9] rounded-xl">
+          <span class="text-xs font-bold text-[#4A4543] mr-1">已勾選 ${totalSel} 項</span>
+          <button type="button" ${totalSel ? '' : 'disabled'} onclick="bulkDeleteProducts()" class="${btn} bg-red-600 text-white"><i class="fa-solid fa-trash mr-1"></i>刪除勾選商品</button>
+          <button type="button" ${totalSel ? '' : 'disabled'} onclick="bulkSetSoldOut(true)" class="${btn} bg-white border border-[#D5D0CC] text-[#4A4543]">設為已完售</button>
+          <button type="button" ${totalSel ? '' : 'disabled'} onclick="bulkSetSoldOut(false)" class="${btn} bg-white border border-[#D5D0CC] text-[#4A4543]">恢復供貨</button>
+          <button type="button" ${totalSel ? '' : 'disabled'} onclick="clearProductSelection()" class="${btn} text-[#7A726E] underline">取消勾選</button>
+        </div>
+        <div class="overflow-x-auto -mx-3 sm:mx-0">
+          <table class="w-full text-left text-xs sm:text-sm min-w-[640px]">
+            <thead>
+              <tr class="bg-[#EFECE9] border-b border-[#D5D0CC] text-xs text-[#7A726E]">
+                <th class="p-2 w-10 text-center rounded-l-xl"><input type="checkbox" ${allChecked ? 'checked' : ''} onchange="toggleAllProducts(this.checked)" title="全選這個分類" class="w-4 h-4 cursor-pointer" style="accent-color:#B08889;"></th>
+                <th class="p-2 w-14">圖片</th>
+                <th class="p-2">商品名稱</th>
+                <th class="p-2">分類</th>
+                <th class="p-2 text-right">售價</th>
+                <th class="p-2 text-center">狀態</th>
+                <th class="p-2 text-center rounded-r-xl">操作</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[#EFECE9]">${rows || `<tr><td colspan="7" class="p-6 text-center text-xs text-[#A39E9A]">這個分類沒有商品</td></tr>`}</tbody>
+          </table>
+        </div>`;
     }
 
     function processSquareImage(file, callback) {
