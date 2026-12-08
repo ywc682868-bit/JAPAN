@@ -272,6 +272,7 @@
 
     const db = getDatabase(initializeApp(firebaseConfig));
     const DEFAULT_IG_URL = "https://www.instagram.com/beardessert47/";
+    const COOKIE_LINE_URL = "https://lin.ee/VMuJqS9"; // 餅乾訂單結單用的官方 LINE
 
     let storeSettings = { mode: "live", igUrl: DEFAULT_IG_URL };
     let catalogProducts = {};
@@ -627,9 +628,9 @@
         ${descriptionHtml(id, item)}
         ${sizes.length ? `
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-[#A39E9A]">尺寸</span>
+            <span class="text-xs text-[#A39E9A]">選項</span>
             <select ${orderable ? '' : 'disabled'} onchange="selectSize('${id}', this.value)" class="flex-1 max-w-[10rem] text-sm p-2 bg-white border ${selectedSize ? 'border-[#D5D0CC]' : 'border-[#B08889]'} rounded-xl focus:outline-none">
-              <option value="" ${selectedSize ? '' : 'selected'} disabled>請選擇尺寸</option>
+              <option value="" ${selectedSize ? '' : 'selected'} disabled>請選擇</option>
               ${sizes.map(sz => `<option value="${escapeHtml(sz)}" ${sz === selectedSize ? 'selected' : ''}>${escapeHtml(sz)}</option>`).join("")}
             </select>
           </div>
@@ -1057,9 +1058,9 @@
           ${hasSizes ? `
           <div class="mt-3 sm:mt-4 pt-3 border-t border-[#EFECE9] space-y-1.5">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs text-[#A39E9A] whitespace-nowrap">尺寸</span>
+              <span class="text-xs text-[#A39E9A] whitespace-nowrap">選項</span>
               <select ${isOutOfStock ? 'disabled' : ''} onchange="selectSize('${id}', this.value)" class="flex-1 max-w-[10rem] text-sm p-1.5 bg-white border ${selectedSize ? 'border-[#D5D0CC]' : 'border-[#B08889]'} rounded-xl focus:outline-none disabled:opacity-40">
-                <option value="" ${selectedSize ? '' : 'selected'} disabled>請選擇尺寸</option>
+                <option value="" ${selectedSize ? '' : 'selected'} disabled>請選擇</option>
                 ${sizes.map(sz => `<option value="${escapeHtml(sz)}" ${sz === selectedSize ? 'selected' : ''}>${escapeHtml(sz)}</option>`).join("")}
               </select>
             </div>
@@ -1091,7 +1092,7 @@
       if (sizes.length) {
         const size = selectedSizes[id];
         if (!size) {
-          if (change > 0) alert("請先選擇尺寸");
+          if (change > 0) alert("請先選擇選項（尺寸／出貨日）");
           return;
         }
         key = makeCartKey(id, size);
@@ -1271,7 +1272,7 @@
           update(ref(db), stockUpdates).catch(err => console.warn("庫存扣除失敗", err));
         }
 
-        if (stockMode) {
+        if (stockMode && !isCookie) {
           let textMsg = `【奶油雜貨店 現貨結單明細】\n`;
           textMsg += `下單平台：${platform}\n`;
           textMsg += `收件人/帳號：${name}\n`;
@@ -1298,7 +1299,7 @@
           renderCatalog();
           renderCart();
         } else if (isCookie) {
-          let textMsg = `【奶油雜貨店 餅乾訂購明細】\n`;
+          let textMsg = stockMode ? `【奶油雜貨店 餅乾現貨訂購明細】\n` : `【奶油雜貨店 餅乾訂購明細】\n`;
           textMsg += `收件人：${name}\n`;
           textMsg += `聯絡電話：${phone}\n`;
           textMsg += `收件地址：${address}\n`;
@@ -1313,10 +1314,10 @@
 
           navigator.clipboard.writeText(textMsg).then(() => {
             alert("訂單已送出並複製明細！即將前往官方 LINE，請在對話框中「貼上」傳送給闆娘即可。");
-            window.location.href = "https://lin.ee/7sBv1xFJ";
+            window.location.href = COOKIE_LINE_URL;
           }).catch(() => {
             alert("訂單已送出！即將前往官方 LINE。");
-            window.location.href = "https://lin.ee/7sBv1xFJ";
+            window.location.href = COOKIE_LINE_URL;
           });
         } else {
           alert("喊單排隊成功！有買到後闆娘會通知您。\n可點右上角「我的喊單」查看喊過的商品。");
