@@ -1093,7 +1093,7 @@
         if (isOutOfStock) {
           stockBadgeText = soldOutLabel;
         } else if (stockMode || isCookieItem(item)) {
-          stockBadgeText = '有現貨';
+          stockBadgeText = isCookieItem(item) ? '預購中' : '有現貨';
         } else {
           stockBadgeText = availableStock > 0 ? '可排隊・有現貨' : '可排隊';
         }
