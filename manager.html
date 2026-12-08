@@ -111,6 +111,7 @@
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">排隊清單</button>
       <button onclick="switchTab('products')" id="tab-btn-products" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">商品管理</button>
       <button onclick="switchTab('walls')" id="tab-btn-walls" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">📷 掃牆上架</button>
+      <button onclick="switchTab('notices')" id="tab-btn-notices" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">📢 活動公告</button>
     </div>
 
     <!-- 1. 採購與庫存統計表 -->
@@ -248,6 +249,32 @@
       <div id="wall-admin-view" class="space-y-3"></div>
     </div>
 
+    <!-- 5. 活動公告 -->
+    <div id="tab-notices" class="hidden bg-[#F8F6F4] rounded-2xl shadow-sm border border-[#D5D0CC] p-3 sm:p-6 space-y-4">
+      <div class="border border-[#D5D0CC] p-4 sm:p-5 rounded-2xl bg-[#FAF9F7] space-y-3">
+        <h3 id="notice-form-title" class="font-bold text-[#4A4543] text-sm sm:text-base flex items-center gap-2"><i class="fa-solid fa-bullhorn text-[#B08889]"></i>新增活動公告</h3>
+        <p class="text-[11px] text-[#7A726E] leading-relaxed">每個分類可以設一則公告（例如出貨日期、注意事項）。客人點到該分類時，公告會展開顯示在商品上方；選「全部」時會列出所有公告；掃牆連線也會顯示同分類的公告。可直接貼上含表情符號、換行的文字；用 [ ] 或 ［ ］ 括起來的字（例如 [12/21寄出]）會自動加粗標色。原本的「喊單須知」不受影響。</p>
+        <input type="hidden" id="n-edit-key">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input type="text" id="n-category" list="category-list" placeholder="套用分類 *（要和商品分類一字不差，例：聖誕節餅乾）" class="p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm focus:outline-none">
+          <input type="text" id="n-title" placeholder="公告標題（例：🎄 聖誕餅乾出貨日期與注意事項）" class="p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm focus:outline-none">
+        </div>
+        <textarea id="n-body" rows="14" placeholder="公告內容（可換行、可用表情符號）" class="w-full p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm leading-relaxed focus:outline-none"></textarea>
+        <label class="flex items-center gap-2 text-xs font-bold text-[#4A4543] cursor-pointer">
+          <input type="checkbox" id="n-enabled" checked class="w-4 h-4" style="accent-color:#8F9E93;"> 顯示在前台
+        </label>
+        <div class="flex gap-2">
+          <button type="button" onclick="saveNotice()" class="flex-1 py-2.5 bg-[#8F9E93] text-white font-bold rounded-xl text-sm shadow-sm">儲存公告</button>
+          <button type="button" id="n-cancel-btn" onclick="resetNoticeForm()" class="hidden px-4 py-2.5 bg-[#D5D0CC] text-[#4A4543] font-bold rounded-xl text-sm">取消</button>
+        </div>
+        <p id="n-status" class="text-xs text-[#8F9E93] font-bold"></p>
+      </div>
+      <div>
+        <h4 class="text-sm font-bold text-[#4A4543] mb-2"><i class="fa-solid fa-list text-[#B08889] mr-1"></i>已設定的公告</h4>
+        <div id="notice-list" class="space-y-3"></div>
+      </div>
+    </div>
+
     <!-- 3. 商品管理 -->
     <div id="tab-products" class="hidden bg-[#F8F6F4] rounded-2xl shadow-sm border border-[#D5D0CC] p-3 sm:p-6 space-y-4 sm:space-y-6">
       <div class="border border-[#D5D0CC] p-4 sm:p-5 rounded-2xl bg-[#FAF9F7] space-y-3 sm:space-y-4">
@@ -271,6 +298,7 @@
           <div>
             <input type="file" id="p-image-file" accept="image/*" class="text-xs w-full">
           </div>
+          <textarea id="p-desc" rows="4" placeholder="商品說明／成分（選填，可換行。例：口味、成分、保存方式、賞味期限、運費說明）" class="sm:col-span-2 lg:col-span-7 p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm leading-relaxed focus:outline-none"></textarea>
           <div class="flex gap-2">
             <button type="submit" id="submit-btn" class="flex-1 py-2.5 bg-[#8F9E93] text-white font-bold rounded-xl text-sm shadow-sm">確認上架</button>
             <button type="button" id="cancel-edit-btn" onclick="resetForm()" class="hidden px-3 py-2.5 bg-[#D5D0CC] text-[#4A4543] font-bold rounded-xl text-sm">取消</button>
@@ -424,7 +452,8 @@
         igUrl: IG_LINK,
         updatedAt: Date.now()
       };
-      set(ref(db, "store_settings"), payload).catch(err => {
+      // 用 update 而不是 set，才不會把同一個節點裡的活動公告蓋掉
+      update(ref(db, "store_settings"), payload).catch(err => {
         alert("模式切換失敗：" + err.message);
       });
     };
@@ -458,6 +487,7 @@
         storeSettings = s.val() || { mode: "live", igUrl: IG_LINK };
         renderStoreModeUI();
         renderProducts();
+        renderNotices();
       });
       onValue(ref(db, "catalog"), s => { catalog = s.val() || {}; catalogLoaded = true; renderAll(); });
       onValue(ref(db, "orders"), s => {
@@ -486,7 +516,7 @@
     }
 
     window.switchTab = function(tab) {
-      ['procurement', 'queue', 'products', 'walls'].forEach(t => {
+      ['procurement', 'queue', 'products', 'walls', 'notices'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.add('hidden');
         document.getElementById(`tab-btn-${t}`).className = "flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap";
       });
@@ -495,7 +525,114 @@
       if (tab === 'queue') renderQueue();
       if (tab === 'procurement') renderProcurement();
       if (tab === 'walls') renderWallAdmin();
+      if (tab === 'notices') renderNotices();
     };
+
+    // ===== 活動公告（store_settings/categoryNotices/{分類key}） =====
+    function getNoticesObj() {
+      return (storeSettings && storeSettings.categoryNotices) || {};
+    }
+
+    window.saveNotice = function() {
+      const category = document.getElementById("n-category").value.trim();
+      const title = document.getElementById("n-title").value.trim();
+      const body = document.getElementById("n-body").value.replace(/\s+$/, "");
+      const enabled = document.getElementById("n-enabled").checked;
+      const statusEl = document.getElementById("n-status");
+      if (!category) { alert("請填寫要套用的分類"); return; }
+      if (!title && !body.trim()) { alert("請填寫公告標題或內容"); return; }
+
+      const newKey = sanitizeKey(category);
+      const oldKey = document.getElementById("n-edit-key").value;
+      const all = getNoticesObj();
+      if (newKey !== oldKey && all[newKey] && !confirm(`「${category}」已經有一則公告，要用這次的內容覆蓋嗎？`)) return;
+
+      const updates = {};
+      if (oldKey && oldKey !== newKey) updates[`store_settings/categoryNotices/${oldKey}`] = null;
+      updates[`store_settings/categoryNotices/${newKey}`] = { category, title, body, enabled, updatedAt: Date.now() };
+      statusEl.innerText = "儲存中…";
+      update(ref(db), updates).then(() => {
+        resetNoticeForm();
+        statusEl.innerText = `已儲存「${category}」的公告，前台會立即更新。`;
+      }).catch(err => {
+        statusEl.innerText = "";
+        alert("儲存失敗：" + err.message);
+      });
+    };
+
+    window.resetNoticeForm = function() {
+      ["n-edit-key", "n-category", "n-title", "n-body"].forEach(i => document.getElementById(i).value = "");
+      document.getElementById("n-enabled").checked = true;
+      document.getElementById("n-status").innerText = "";
+      document.getElementById("notice-form-title").innerHTML = `<i class="fa-solid fa-bullhorn text-[#B08889]"></i>新增活動公告`;
+      document.getElementById("n-cancel-btn").classList.add("hidden");
+    };
+
+    // asCopy = true：把內容帶進表單當新公告（換個分類就能沿用公版說明）
+    window.editNotice = function(key, asCopy) {
+      const n = getNoticesObj()[key];
+      if (!n) return;
+      document.getElementById("n-edit-key").value = asCopy ? "" : key;
+      document.getElementById("n-category").value = asCopy ? "" : (n.category || "");
+      document.getElementById("n-title").value = n.title || "";
+      document.getElementById("n-body").value = n.body || "";
+      document.getElementById("n-enabled").checked = n.enabled !== false;
+      document.getElementById("n-status").innerText = asCopy ? "已複製內容，請填寫新的套用分類後儲存。" : "";
+      document.getElementById("notice-form-title").innerHTML = asCopy
+        ? `<i class="fa-solid fa-copy text-[#B08889]"></i>複製成新公告`
+        : `<i class="fa-solid fa-pen-to-square text-[#B08889]"></i>修改「${escapeHtml(n.category || "")}」的公告`;
+      document.getElementById("n-cancel-btn").classList.remove("hidden");
+      document.getElementById(asCopy ? "n-category" : "n-body").focus();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    window.toggleNoticeEnabled = function(key) {
+      const n = getNoticesObj()[key];
+      if (!n) return;
+      update(ref(db, `store_settings/categoryNotices/${key}`), { enabled: n.enabled === false })
+        .catch(err => alert("更新失敗：" + err.message));
+    };
+
+    window.deleteNotice = function(key) {
+      const n = getNoticesObj()[key];
+      if (!confirm(`確定要刪除「${n ? n.category : ""}」的公告嗎？`)) return;
+      remove(ref(db, `store_settings/categoryNotices/${key}`)).catch(err => alert("刪除失敗：" + err.message));
+    };
+
+    function renderNotices() {
+      const listEl = document.getElementById("notice-list");
+      if (!listEl) return;
+      const all = getNoticesObj();
+      const keys = Object.keys(all).sort((a, b) => (Number(all[b].updatedAt) || 0) - (Number(all[a].updatedAt) || 0));
+      const productCats = new Set(Object.values(catalog).map(p => (p.category || "").trim()));
+      Object.values(walls).forEach(w => { if (w && w.category) productCats.add(String(w.category).trim()); });
+      if (keys.length === 0) {
+        listEl.innerHTML = `<p class="text-center text-xs text-[#A39E9A] py-6">還沒有活動公告。</p>`;
+        return;
+      }
+      listEl.innerHTML = keys.map(k => {
+        const n = all[k] || {};
+        const on = n.enabled !== false;
+        const noMatch = !productCats.has((n.category || "").trim());
+        const k2 = escapeHtml(k);
+        return `
+          <div class="bg-white border border-[#D5D0CC] rounded-2xl p-3.5 sm:p-4 space-y-2 ${on ? '' : 'opacity-60'}">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#EFECE9] text-[#7A726E]"><i class="fa-solid fa-tag text-[9px] mr-0.5"></i>${escapeHtml(n.category || "")}</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${on ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}">${on ? '前台顯示中' : '已隱藏'}</span>
+              ${noMatch ? `<span class="text-[11px] font-bold text-[#B08889]">⚠️ 目前沒有這個分類的商品</span>` : ''}
+            </div>
+            <div class="font-bold text-sm text-[#4A4543]">${escapeHtml(n.title || "（無標題）")}</div>
+            <div class="text-xs text-[#7A726E] whitespace-pre-line leading-relaxed" style="max-height: 7.5em; overflow: hidden;">${escapeHtml(n.body || "")}</div>
+            <div class="flex gap-2 pt-2 border-t border-[#EFECE9] flex-wrap">
+              <button type="button" data-k="${k2}" onclick="editNotice(this.dataset.k)" class="flex-1 py-1.5 bg-[#EFECE9] text-[#4A4543] text-xs font-bold rounded-xl">修改</button>
+              <button type="button" data-k="${k2}" onclick="editNotice(this.dataset.k, true)" class="flex-1 py-1.5 bg-[#EFECE9] text-[#4A4543] text-xs font-bold rounded-xl">複製成新公告</button>
+              <button type="button" data-k="${k2}" onclick="toggleNoticeEnabled(this.dataset.k)" class="flex-1 py-1.5 bg-[#EFECE9] text-[#4A4543] text-xs font-bold rounded-xl">${on ? '先隱藏' : '重新顯示'}</button>
+              <button type="button" data-k="${k2}" onclick="deleteNotice(this.dataset.k)" class="flex-1 py-1.5 bg-red-50 text-red-600 text-xs font-bold rounded-xl">刪除</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
 
     function renderAll() {
       renderProcurement();
@@ -1880,6 +2017,14 @@
         if (item.category) categories.add(item.category.trim());
       });
 
+      // 分類下拉選單自動帶入目前所有分類（商品、掃牆、公告都會用到）
+      const datalist = document.getElementById("category-list");
+      if (datalist) {
+        const allCats = new Set(["聖誕節餅乾", "11月東京連線"]);
+        categories.forEach(c => { if (c !== "全部") allCats.add(c); });
+        datalist.innerHTML = [...allCats].map(c => `<option value="${escapeHtml(c)}">`).join("");
+      }
+
       if (filterContainer) {
         filterContainer.innerHTML = "";
         categories.forEach(cat => {
@@ -1967,6 +2112,7 @@
             </div>
             ${item.image ? `<div class="w-full aspect-square bg-white rounded-xl mb-3 border border-[#EFECE9] overflow-hidden flex items-center justify-center p-1"><img src="${item.image}" draggable="false" class="w-full h-full object-contain rounded-lg"></div>` : `<div class="w-full aspect-square bg-[#EFECE9] rounded-xl flex items-center justify-center text-xs text-[#A39E9A] mb-3">無圖片</div>`}
             <div class="font-bold text-sm text-[#4A4543]">${item.name} ${item.spec ? '(' + item.spec + ')' : ''}</div>
+            ${item.description ? `<div class="text-[11px] text-[#7A726E] mt-1 whitespace-pre-line leading-snug" style="max-height: 4.2em; overflow: hidden;" title="商品說明／成分"><i class="fa-solid fa-circle-info text-[#8F9E93] mr-0.5"></i>${escapeHtml(item.description)}</div>` : ''}
             ${parseSizes(item.sizes).length ? `<div class="text-[11px] text-[#7A726E] mt-0.5"><i class="fa-solid fa-ruler text-[10px] mr-1"></i>尺寸：${escapeHtml(parseSizes(item.sizes).join("、"))}</div>` : ''}
             <div class="text-[#B08889] font-semibold text-sm mt-1">NT$ ${item.price}</div>
           </div>
@@ -2020,10 +2166,11 @@
       const price = Number(document.getElementById("p-price").value);
       const category = document.getElementById("p-category").value.trim() || "未分類";
       const isOutOfStock = document.getElementById("p-status").value === "out_of_stock";
+      const description = document.getElementById("p-desc").value.replace(/\s+$/, "");
       const fileInput = document.getElementById("p-image-file");
 
       const saveData = (imageUrl) => {
-        const payload = { name, spec, sizes: sizes.length ? sizes : null, price, category, isOutOfStock };
+        const payload = { name, spec, sizes: sizes.length ? sizes : null, price, category, isOutOfStock, description: description.trim() ? description : null };
         if (imageUrl !== undefined) payload.image = imageUrl;
 
         if (editId) {
@@ -2075,6 +2222,7 @@
       document.getElementById("p-price").value = item.price;
       document.getElementById("p-category").value = item.category || "未分類";
       document.getElementById("p-status").value = item.isOutOfStock ? "out_of_stock" : "available";
+      document.getElementById("p-desc").value = item.description || "";
       document.getElementById("form-title").innerHTML = `<i class="fa-solid fa-pen-to-square text-[#B08889]"></i> 修改商品資料`;
       document.getElementById("submit-btn").innerText = "確認修改";
       document.getElementById("cancel-edit-btn").classList.remove("hidden");
@@ -2089,6 +2237,7 @@
       document.getElementById("p-price").value = "";
       document.getElementById("p-category").value = "";
       document.getElementById("p-status").value = "available";
+      document.getElementById("p-desc").value = "";
       document.getElementById("p-image-file").value = "";
       document.getElementById("form-title").innerHTML = `<i class="fa-solid fa-gift text-[#B08889]"></i> 新增上架商品`;
       document.getElementById("submit-btn").innerText = "確認上架";
