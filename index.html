@@ -185,6 +185,18 @@
                 <input type="text" id="cust-address" placeholder="請輸入完整收件地址" class="w-full text-sm p-2.5 bg-white border border-[#D5D0CC] rounded-xl focus:outline-none">
               </div>
             </div>
+            <div id="pay-account-field" class="hidden">
+              <label class="block text-xs font-semibold text-[#7A726E] mb-1">匯款帳戶 <span class="text-red-500">*</span></label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="flex items-center justify-center gap-1.5 p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm font-bold text-[#4A4543] cursor-pointer">
+                  <input type="radio" name="pay-account" value="中國信託" style="accent-color:#B08889;"> 中國信託
+                </label>
+                <label class="flex items-center justify-center gap-1.5 p-2.5 bg-white border border-[#D5D0CC] rounded-xl text-sm font-bold text-[#4A4543] cursor-pointer">
+                  <input type="radio" name="pay-account" value="郵局" style="accent-color:#B08889;"> 郵局
+                </label>
+              </div>
+              <p class="text-[11px] text-[#A39E9A] mt-1">選擇您方便匯款的帳戶，闆娘會提供該帳戶的匯款資訊。</p>
+            </div>
             <div class="bg-[#EFECE9] p-3.5 rounded-2xl flex justify-between items-center font-bold text-[#4A4543]">
               <span class="text-xs text-[#7A726E]">總金額：</span>
               <span id="cart-total-price" class="text-lg sm:text-xl text-[#B08889]">NT$ 0</span>
@@ -232,6 +244,29 @@
         <button type="button" onclick="closeStockOrderModal()" class="w-full py-2.5 bg-[#E2DEDA] text-[#4A4543] font-bold rounded-xl text-xs transition-all">
           關閉視窗繼續逛逛
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 餅乾訂單完成：顯示明細＋前往官方 LINE -->
+  <div id="cookie-order-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-50 flex items-center justify-center p-4">
+    <div class="bg-[#F8F6F4] p-6 sm:p-7 rounded-3xl shadow-2xl max-w-md w-full space-y-4 border border-[#D5D0CC] text-center">
+      <div class="w-14 h-14 rounded-full flex items-center justify-center mx-auto text-[#8F9E93]" style="background-color: rgba(143, 158, 147, 0.2);">
+        <i class="fa-solid fa-circle-check text-3xl"></i>
+      </div>
+      <div class="space-y-1">
+        <h3 class="text-base sm:text-lg font-bold text-[#4A4543] leading-snug">訂單已送出並複製明細，<br>請加入官方帳號後「貼上」您的明細！！</h3>
+        <p id="cookie-copy-status" class="text-xs text-[#7A726E]"></p>
+      </div>
+      <div id="cookie-order-summary" class="bg-white p-3.5 rounded-2xl border border-[#D5D0CC] text-left text-xs text-[#4A4543] whitespace-pre-line max-h-60 overflow-y-auto leading-relaxed select-all"></div>
+      <div class="space-y-2.5 pt-1">
+        <button type="button" onclick="copyCookieSummary()" class="w-full py-3 bg-white border border-[#B08889] text-[#B08889] font-bold rounded-xl text-sm flex items-center justify-center gap-2">
+          <i class="fa-regular fa-copy"></i> 再複製一次明細
+        </button>
+        <a id="cookie-line-link" href="#" class="w-full py-3.5 font-bold rounded-xl shadow-md flex items-center justify-center gap-2 text-sm text-white" style="background-color:#06C755;">
+          <i class="fa-brands fa-line text-lg"></i> 加入官方 LINE 並貼上明細
+        </a>
+        <button type="button" onclick="closeCookieOrderModal()" class="w-full py-2.5 bg-[#E2DEDA] text-[#4A4543] font-bold rounded-xl text-xs">關閉視窗</button>
       </div>
     </div>
   </div>
@@ -1209,8 +1244,11 @@
         if (cookieFields) cookieFields.classList.add("hidden");
         if (phoneInput) phoneInput.required = false;
         if (addressInput) addressInput.required = false;
+        document.getElementById("pay-account-field")?.classList.add("hidden");
         return;
       }
+
+      document.getElementById("pay-account-field")?.classList.toggle("hidden", !needPayAccount());
 
       keys.forEach(key => {
         const { size } = parseCartKey(key);
@@ -1245,6 +1283,63 @@
       }
     }
 
+    // ===== 訂單明細文字（客人貼給闆娘用；出貨日來自商品的選項） =====
+    function optionLabel(size) {
+      return /寄出|出貨|\d{1,2}\s*\/\s*\d{1,2}/.test(String(size || "")) ? "出貨日" : "選項";
+    }
+
+    function buildOrderText(o, kind) {
+      const titles = { cookie: "餅乾訂購明細", cookieStock: "餅乾現貨訂購明細", stock: "現貨結單明細", live: "連線喊單明細" };
+      const items = o.items || [];
+      let t = `【奶油雜貨店 ${titles[kind] || "訂購明細"}】\n`;
+      if (kind === "stock" || kind === "live") t += `下單平台：${o.platform || ""}\n`;
+      t += `訂購人：${o.customerName || ""}\n`;
+      if (o.phone) t += `聯絡電話：${o.phone}\n`;
+      if (o.address) t += `收件地址：${o.address}\n`;
+      if (o.payAccount) t += `匯款帳戶：${o.payAccount}\n`;
+      t += `--------------------\n`;
+      items.forEach(i => {
+        const extra = [i.spec, i.size ? `${optionLabel(i.size)} ${i.size}` : ""].filter(Boolean).join("｜");
+        t += `・${i.name}${extra ? `（${extra}）` : ""} x ${i.qty}　$${(Number(i.price) || 0) * (Number(i.qty) || 0)}\n`;
+      });
+      t += `--------------------\n`;
+      const ship = [...new Set(items.map(i => i.size).filter(sz => sz && optionLabel(sz) === "出貨日"))];
+      if (ship.length) t += `出貨日：${ship.join("、")}\n`;
+      t += `商品總金額：NT$ ${o.totalAmount}\n`;
+      if (kind === "cookie" || kind === "cookieStock") {
+        t += o.payAccount
+          ? `再麻煩闆娘登記，並提供「${o.payAccount}」的匯款資訊，謝謝！`
+          : `再麻煩闆娘登記，提供匯款資訊，謝謝！`;
+      } else if (kind === "stock") {
+        t += o.payAccount
+          ? `已於網站送出現貨訂單，再麻煩闆娘協助結單，並提供「${o.payAccount}」的匯款資訊，謝謝！`
+          : `已於網站送出現貨訂單，再麻煩闆娘協助結單，謝謝！`;
+      }
+      return t;
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).then(() => true).catch(() => false);
+      }
+      return Promise.resolve(false);
+    }
+
+    let lastCookieText = "";
+    window.copyCookieSummary = function() {
+      copyText(lastCookieText).then(ok => {
+        document.getElementById("cookie-copy-status").innerText = ok ? "✅ 已複製，到官方 LINE 對話框「貼上」傳送即可" : "⚠️ 無法自動複製，請長按上方明細手動複製";
+      });
+    };
+
+    window.closeCookieOrderModal = function() {
+      document.getElementById("cookie-order-modal").classList.add("hidden");
+    };
+
+    function needPayAccount() {
+      return Object.keys(currentCart).length > 0 && (hasCookieOrder() || isStockOnlyMode());
+    }
+
     window.closeStockOrderModal = function() {
       document.getElementById("stock-order-modal").classList.add("hidden");
     };
@@ -1258,6 +1353,12 @@
       const stockMode = isStockOnlyMode();
       const phone = isCookie ? document.getElementById("cust-phone").value.trim() : "";
       const address = isCookie ? document.getElementById("cust-address").value.trim() : "";
+
+      const payNeeded = needPayAccount();
+      const payAccount = payNeeded ? ((document.querySelector('input[name="pay-account"]:checked') || {}).value || "") : "";
+      if (payNeeded && !payAccount) {
+        return alert("請選擇匯款帳戶（中國信託或郵局）");
+      }
 
       if (isCookie && (!phone || !address)) {
         return alert("請填寫完整的聯繫電話與收件地址！");
@@ -1302,6 +1403,7 @@
         items,
         totalAmount,
         orderType: stockMode ? "stock_only" : "live",
+        payAccount: payAccount || null,
         timestamp: Date.now(),
         createdAtStr: new Date().toLocaleString("zh-TW")
       };
@@ -1339,24 +1441,8 @@
         rememberLastName(name);
 
         if (stockMode && !isCookie) {
-          let textMsg = `【奶油雜貨店 現貨結單明細】\n`;
-          textMsg += `下單平台：${platform}\n`;
-          textMsg += `收件人/帳號：${name}\n`;
-          if (phone) textMsg += `聯絡電話：${phone}\n`;
-          if (address) textMsg += `收件地址：${address}\n`;
-          textMsg += `--------------------\n`;
-          items.forEach(i => {
-            const s = formatSpecSize(i.spec, i.size) ? `(${formatSpecSize(i.spec, i.size)})` : '';
-            textMsg += `${i.name} ${s} x ${i.qty} ($${i.price * i.qty})\n`;
-          });
-          textMsg += `--------------------\n`;
-          textMsg += `總金額：NT$ ${totalAmount}\n`;
-          textMsg += `已於網站送出現貨訂單，再麻煩闆娘協助結單，謝謝！`;
-
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(textMsg).catch(() => {});
-          }
-
+          const textMsg = buildOrderText(orderData, "stock");
+          copyText(textMsg);
           document.getElementById("modal-order-summary").innerText = textMsg;
           document.getElementById("modal-ig-link").href = getIgUrl();
           document.getElementById("stock-order-modal").classList.remove("hidden");
@@ -1365,26 +1451,21 @@
           renderCatalog();
           renderCart();
         } else if (isCookie) {
-          let textMsg = stockMode ? `【奶油雜貨店 餅乾現貨訂購明細】\n` : `【奶油雜貨店 餅乾訂購明細】\n`;
-          textMsg += `收件人：${name}\n`;
-          textMsg += `聯絡電話：${phone}\n`;
-          textMsg += `收件地址：${address}\n`;
-          textMsg += `--------------------\n`;
-          items.forEach(i => {
-            const s = formatSpecSize(i.spec, i.size) ? `(${formatSpecSize(i.spec, i.size)})` : '';
-            textMsg += `${i.name} ${s} x ${i.qty} ($${i.price * i.qty})\n`;
+          const textMsg = buildOrderText(orderData, stockMode ? "cookieStock" : "cookie");
+          lastCookieText = textMsg;
+          document.getElementById("cookie-order-summary").innerText = textMsg;
+          document.getElementById("cookie-line-link").href = COOKIE_LINE_URL;
+          document.getElementById("cookie-copy-status").innerText = "";
+          document.getElementById("cookie-order-modal").classList.remove("hidden");
+          copyText(textMsg).then(ok => {
+            document.getElementById("cookie-copy-status").innerText = ok
+              ? "✅ 明細已複製，加入官方 LINE 後在對話框「貼上」傳送即可"
+              : "⚠️ 無法自動複製，請按「再複製一次明細」或長按明細手動複製";
           });
-          textMsg += `--------------------\n`;
-          textMsg += `總金額：NT$ ${totalAmount}\n`;
-          textMsg += `再麻煩闆娘登記，提供匯款資訊，謝謝`;
 
-          navigator.clipboard.writeText(textMsg).then(() => {
-            alert("訂單已送出並複製明細！即將前往官方 LINE，請在對話框中「貼上」傳送給闆娘即可。");
-            window.location.href = COOKIE_LINE_URL;
-          }).catch(() => {
-            alert("訂單已送出！即將前往官方 LINE。");
-            window.location.href = COOKIE_LINE_URL;
-          });
+          currentCart = {};
+          renderCatalog();
+          renderCart();
         } else {
           alert("喊單排隊成功！有買到後闆娘會通知您。\n可點右上角「我的喊單」查看喊過的商品。");
           currentCart = {};
