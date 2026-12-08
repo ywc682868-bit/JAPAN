@@ -214,7 +214,7 @@
               <th class="p-2 sm:p-3 text-center whitespace-nowrap">回頭客</th>
               <th class="p-2 sm:p-3">明細與收件資訊</th>
               <th class="p-2 sm:p-3 text-right whitespace-nowrap">金額</th>
-              <th class="p-2 sm:p-3 text-center rounded-r-xl whitespace-nowrap">修改 / 刪除</th>
+              <th class="p-2 sm:p-3 text-center rounded-r-xl whitespace-nowrap">明細 / 修改 / 刪除</th>
             </tr>
           </thead>
           <tbody id="queue-tbody" class="divide-y divide-[#EFECE9]"></tbody>
@@ -376,6 +376,19 @@
       <img id="procurement-image-full" src="" alt="" class="w-full rounded-2xl object-contain" style="max-height: 70vh;">
       <p id="procurement-image-caption" class="text-sm font-bold text-[#4A4543] text-center"></p>
       <button type="button" onclick="closeProcurementImage()" class="w-full py-2.5 bg-[#E2DEDA] text-[#4A4543] font-bold rounded-xl text-sm">關閉</button>
+    </div>
+  </div>
+
+  <!-- 複製客人明細 -->
+  <div id="order-text-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-75 z-50 flex items-center justify-center p-4" onclick="if(event.target===this) closeOrderText()">
+    <div class="bg-[#F8F6F4] p-5 sm:p-6 rounded-3xl shadow-2xl max-w-md w-full border border-[#D5D0CC] space-y-3">
+      <h3 id="order-text-title" class="text-base font-bold text-[#4A4543]"><i class="fa-regular fa-copy text-[#8F9E93] mr-1"></i>客人訂購明細</h3>
+      <textarea id="order-text-body" readonly rows="14" class="w-full p-3 bg-white border border-[#D5D0CC] rounded-xl text-xs leading-relaxed focus:outline-none"></textarea>
+      <p id="order-text-status" class="text-xs font-bold text-[#8F9E93]"></p>
+      <div class="flex gap-2">
+        <button type="button" onclick="closeOrderText()" class="flex-1 py-2.5 bg-[#E2DEDA] text-[#4A4543] font-bold rounded-xl text-sm">關閉</button>
+        <button type="button" onclick="copyOrderTextAgain()" class="flex-1 py-2.5 bg-[#8F9E93] text-white font-bold rounded-xl text-sm"><i class="fa-regular fa-copy mr-1"></i>複製</button>
+      </div>
     </div>
   </div>
 
@@ -1985,7 +1998,8 @@
       allocatedOrders.forEach((o, index) => {
         if (queueFilter === "unpaid" && isReturningCustomer(o)) return;
         const details = (o.allocatedItems || []).map(i => `${escapeHtml(i.displayName)} ${i.displaySpec ? '(' + escapeHtml(i.displaySpec) + ')' : ''} x${Number(i.reqQty) || 0}`).join("<br>");
-        const contactInfo = o.phone ? `<br><span class="text-[11px] text-[#7A726E]">📞 ${escapeHtml(o.phone)}<br>🏠 ${escapeHtml(o.address)}</span>` : '';
+        const contactInfo = (o.phone ? `<br><span class="text-[11px] text-[#7A726E]">📞 ${escapeHtml(o.phone)}<br>🏠 ${escapeHtml(o.address)}</span>` : '')
+          + (o.payAccount ? `<br><span class="inline-block mt-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#EFECE9] text-[#6B4B4C]">💳 匯款：${escapeHtml(o.payAccount)}</span>` : '');
         
         grandAllocatedTotal += Number(o.originalTotal || 0);
 
@@ -2002,6 +2016,7 @@
             <div class="font-bold text-[#B08889]">NT$ ${Number(o.originalTotal || 0).toLocaleString()}</div>
           </td>
           <td class="p-2 sm:p-3 text-center whitespace-nowrap">
+            <button type="button" onclick="openOrderText('${o.id}')" title="複製客人明細（可直接貼給客人）" class="p-1.5 text-[#B08889] hover:text-[#6B4B4C]"><i class="fa-regular fa-copy"></i></button>
             <button type="button" onclick="openEditOrder('${o.id}')" title="修改數量、排單時間" class="p-1.5 text-[#8F9E93] hover:text-[#4E5C53]"><i class="fa-solid fa-pen-to-square"></i></button>
             <button type="button" onclick="deleteOrder(event, '${o.id}')" title="刪除整筆訂單" class="p-1.5 text-red-400 hover:text-red-600"><i class="fa-solid fa-trash"></i></button>
           </td>
@@ -2044,6 +2059,7 @@
           "買家/收件人": o.customerName || "",
           "電話": o.phone || "",
           "地址": o.address || "",
+          "匯款帳戶": o.payAccount || "",
           "訂購明細": detailText,
           "原訂金額": o.originalTotal || 0,
           "實配金額": o.allocatedTotal || 0,
@@ -2076,7 +2092,7 @@
       const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
       wsSummary["!cols"] = [
         { wch: 6 }, { wch: 20 }, { wch: 9 }, { wch: 10 }, { wch: 18 },
-        { wch: 14 }, { wch: 32 }, { wch: 40 }, { wch: 10 }, { wch: 10 }
+        { wch: 14 }, { wch: 32 }, { wch: 10 }, { wch: 40 }, { wch: 10 }, { wch: 10 }
       ];
       XLSX.utils.book_append_sheet(wb, wsSummary, "訂單總表");
 
@@ -2098,6 +2114,76 @@
         alert("下載失敗：" + err.message);
         return false;
       }
+    };
+
+    // ===== 複製客人明細（和前台送單時的格式一樣） =====
+    function optionLabel(size) {
+      return /寄出|出貨|\d{1,2}\s*\/\s*\d{1,2}/.test(String(size || "")) ? "出貨日" : "選項";
+    }
+
+    function isCookieOrder(o) {
+      if (o.phone || o.address) return true;
+      return (o.items || []).some(i => {
+        const p = i.productId && catalog[i.productId];
+        return (p && isCookieCategory(p.category)) || /餅乾/.test(i.name || "");
+      });
+    }
+
+    function buildOrderText(o) {
+      const cookie = isCookieOrder(o);
+      const stock = o.orderType === "stock_only";
+      const title = cookie ? (stock ? "餅乾現貨訂購明細" : "餅乾訂購明細") : (stock ? "現貨結單明細" : "連線喊單明細");
+      const items = o.items || [];
+      let t = `【奶油雜貨店 ${title}】\n`;
+      if (!cookie) t += `下單平台：${o.platform || ""}\n`;
+      t += `訂購人：${o.customerName || ""}\n`;
+      if (o.phone) t += `聯絡電話：${o.phone}\n`;
+      if (o.address) t += `收件地址：${o.address}\n`;
+      if (o.payAccount) t += `匯款帳戶：${o.payAccount}\n`;
+      t += `下單時間：${o.createdAtStr || ""}\n`;
+      t += `--------------------\n`;
+      items.forEach(i => {
+        const extra = [i.spec, i.size ? `${optionLabel(i.size)} ${i.size}` : ""].filter(Boolean).join("｜");
+        t += `・${i.name}${extra ? `（${extra}）` : ""} x ${i.qty}　$${(Number(i.price) || 0) * (Number(i.qty) || 0)}\n`;
+      });
+      t += `--------------------\n`;
+      const ship = [...new Set(items.map(i => i.size).filter(sz => sz && optionLabel(sz) === "出貨日"))];
+      if (ship.length) t += `出貨日：${ship.join("、")}\n`;
+      const total = items.reduce((s2, i) => s2 + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+      t += `商品總金額：NT$ ${Number(o.totalAmount ?? total).toLocaleString()}`;
+      return t;
+    }
+
+    function copyToClipboard(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).then(() => true).catch(() => false);
+      }
+      return Promise.resolve(false);
+    }
+
+    window.openOrderText = function(orderId) {
+      const o = orders.find(x => x.id === orderId);
+      if (!o) return;
+      const text = buildOrderText(o);
+      document.getElementById("order-text-title").innerHTML = `<i class="fa-regular fa-copy text-[#8F9E93] mr-1"></i>「${escapeHtml(o.customerName || "")}」的訂購明細`;
+      document.getElementById("order-text-body").value = text;
+      document.getElementById("order-text-modal").classList.remove("hidden");
+      copyToClipboard(text).then(ok => {
+        document.getElementById("order-text-status").innerText = ok ? "✅ 已複製，可以直接貼給客人" : "⚠️ 無法自動複製，請按「複製」或手動選取";
+      });
+    };
+
+    window.copyOrderTextAgain = function() {
+      const ta = document.getElementById("order-text-body");
+      copyToClipboard(ta.value).then(ok => {
+        if (!ok) { ta.focus(); ta.select(); try { document.execCommand("copy"); ok = true; } catch (e) {} }
+        document.getElementById("order-text-status").innerText = ok ? "✅ 已複製，可以直接貼給客人" : "⚠️ 請手動選取文字複製";
+      });
+    };
+
+    window.closeOrderText = function() {
+      document.getElementById("order-text-modal").classList.add("hidden");
+      document.getElementById("order-text-status").innerText = "";
     };
 
     // ===== 一鍵清空排隊清單 =====
