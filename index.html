@@ -262,7 +262,7 @@
 
   <script type="module">
     import { initializeApp } from "firebase/app";
-    import { getDatabase, ref, set, push, onValue, update, get, query, orderByChild, equalTo, remove } from "firebase/database";
+    import { getDatabase, ref, set, push, onValue, update, get, query, orderByChild, equalTo, remove, runTransaction } from "firebase/database";
 
     const firebaseConfig = {
       apiKey: "AIzaSyD25JH9MgZtpDbOgox8vp4_bS16-3Y_fnk",
@@ -283,6 +283,7 @@
     // 購物車的 key：不分尺寸的商品 = 商品 id；分尺寸的商品 = 「商品id::尺寸」
     let currentCart = {};
     let currentCategoryFilter = "全部";
+    let categoryFilterTouched = false; // 客人自己點過分類後，就不再自動切到預設分類
     let selectedSizes = {};
     let noticeOpen = {}; // 活動公告展開／收合狀態
 
@@ -704,16 +705,26 @@
     // 依賣場模式判斷商品是否可選購
     // 連線中：只要「正常供貨中」就能排隊，不看庫存
     // 結束連線：必須「正常供貨中」且現貨庫存 > 0
+    // 餅乾類商品：不論連線中或結束連線，都只能買現貨庫存內的數量
+    function isCookieItem(item) {
+      return !!(item && item.category && String(item.category).includes("餅乾"));
+    }
+
+    // 這個商品是否要受現貨庫存限制（結束連線的全部商品＋任何時候的餅乾）
+    function isStockLimited(item) {
+      return isStockOnlyMode() || isCookieItem(item);
+    }
+
     function isProductOrderable(item) {
       if (!item || item.isOutOfStock) return false;
       if (item.wallId) return !isStockOnlyMode() && isWallOpen(walls[item.wallId]);
-      if (isStockOnlyMode()) return getAvailableStock(item) > 0;
+      if (isStockLimited(item)) return getAvailableStock(item) > 0;
       return true;
     }
 
-    // 單一商品可選購的數量上限（連線中不設上限）
+    // 單一商品可選購的數量上限（連線中的一般商品不設上限）
     function getMaxOrderQty(item) {
-      return isStockOnlyMode() ? getAvailableStock(item) : Infinity;
+      return isStockLimited(item) ? getAvailableStock(item) : Infinity;
     }
 
     document.addEventListener("DOMContentLoaded", () => {
@@ -840,7 +851,7 @@
     onValue(ref(db, "store_settings"), (snapshot) => {
       storeSettings = snapshot.val() || { mode: "live", igUrl: DEFAULT_IG_URL };
       applyStoreModeUI();
-      renderCategoryNotices();
+      renderCategories();
       syncCartWithCatalog();
       renderCatalog();
       renderCart();
@@ -958,6 +969,7 @@
     };
 
     window.filterClientCategory = function(cat) {
+      categoryFilterTouched = true;
       currentCategoryFilter = cat;
       renderCategories();
       renderCatalog();
@@ -967,10 +979,19 @@
       const container = document.getElementById("client-category-filters");
       if (!container) return;
 
-      const categories = new Set(["全部"]);
+      const cats = new Set();
       Object.values(catalogProducts).forEach(item => {
-        if (item.category && !item.wallId) categories.add(item.category.trim());
+        if (item.category && !item.wallId) cats.add(item.category.trim());
       });
+      // 依後台設定的順序排列分類標籤（沒設定順序的排在後面）
+      const order = (storeSettings && storeSettings.categoryOrder) ? Object.values(storeSettings.categoryOrder) : [];
+      const rank = c => { const i = order.indexOf(c); return i < 0 ? 9999 : i; };
+      const categories = new Set(["全部", ...[...cats].sort((a, b) => rank(a) - rank(b))]);
+
+      // 一打開網站先顯示後台設定的預設分類（客人自己點過就不再切換）
+      const def = storeSettings && storeSettings.defaultCategory;
+      if (!categoryFilterTouched && def && cats.has(def)) currentCategoryFilter = def;
+      if (cats.size > 0 && currentCategoryFilter !== "全部" && !cats.has(currentCategoryFilter)) currentCategoryFilter = "全部";
 
       container.innerHTML = "";
       categories.forEach(cat => {
@@ -1032,11 +1053,11 @@
         card.className = `bg-[#F8F6F4] p-3.5 sm:p-4 rounded-2xl border border-[#D5D0CC] shadow-sm flex flex-col justify-between transition-all ${isOutOfStock ? 'opacity-60 bg-gray-100 border-gray-300' : ''}`;
         
         const specTag = item.spec && item.spec.trim() !== '' ? `<span class="text-xs bg-[#EFECE9] text-[#7A726E] px-2 py-0.5 rounded-lg font-medium">${escapeHtml(item.spec)}</span>` : '';
-        const soldOutLabel = item.isOutOfStock ? '已完售' : '無現貨';
+        const soldOutLabel = item.isOutOfStock ? '已完售' : (isCookieItem(item) ? '已售完' : '無現貨');
         let stockBadgeText;
         if (isOutOfStock) {
           stockBadgeText = soldOutLabel;
-        } else if (stockMode) {
+        } else if (stockMode || isCookieItem(item)) {
           stockBadgeText = `現貨 ${availableStock}`;
         } else {
           stockBadgeText = availableStock > 0 ? `可排隊・現貨 ${availableStock}` : '可排隊';
@@ -1290,21 +1311,32 @@
         if (nk) orderData.nameKey = nk;
       }
 
-      set(newOrderRef, orderData).then(() => {
-        rememberLastName(name);
-
-        if (stockMode) {
-          const stockUpdates = {};
-          const qtyByProduct = {};
-          items.forEach(item => {
-            qtyByProduct[item.productId] = (qtyByProduct[item.productId] || 0) + Number(item.qty || 0);
-          });
-          Object.keys(qtyByProduct).forEach(pid => {
-            const currentStock = getAvailableStock(catalogProducts[pid]);
-            stockUpdates[`catalog/${pid}/stock`] = Math.max(0, currentStock - qtyByProduct[pid]);
-          });
-          update(ref(db), stockUpdates).catch(err => console.warn("庫存扣除失敗", err));
+      // 需要扣庫存的商品（結束連線的全部商品＋餅乾）
+      const needStock = {};
+      items.forEach(i => {
+        if (isStockLimited(catalogProducts[i.productId])) {
+          needStock[i.productId] = (needStock[i.productId] || 0) + Number(i.qty || 0);
         }
+      });
+
+      const submitBtnEl = document.getElementById("btn-submit-order");
+      if (submitBtnEl) { submitBtnEl.disabled = true; submitBtnEl.innerText = "送出中…"; }
+
+      reserveStock(needStock).then(res => {
+        if (!res.ok) {
+          const p = catalogProducts[res.pid];
+          if (p) p.stock = res.available; // 用伺服器上最新的剩餘數量更新畫面
+          alert(`抱歉，「${p ? p.name : '該商品'}」剩餘數量不足（目前只剩 ${res.available} 件），已幫您調整數量，請確認後再送出。`);
+          syncCartWithCatalog();
+          renderCatalog();
+          renderWallItemModal();
+          return;
+        }
+        return set(newOrderRef, orderData).catch(err => {
+          releaseStock(res.done); // 訂單沒送出成功，把扣掉的庫存還回去
+          throw err;
+        }).then(() => {
+        rememberLastName(name);
 
         if (stockMode && !isCookie) {
           let textMsg = `【奶油雜貨店 現貨結單明細】\n`;
@@ -1359,10 +1391,43 @@
           renderCatalog();
           renderCart();
         }
+        });
       }).catch(err => {
         alert("送出失敗：" + err.message);
+      }).finally(() => {
+        renderCart(); // 恢復送出按鈕
       });
     };
+
+    // 用交易一件一件扣庫存：同時很多人下單也不會超賣；任何一件不夠就全部還原
+    async function reserveStock(need) {
+      const done = [];
+      for (const pid of Object.keys(need)) {
+        const qty = need[pid];
+        let available = 0;
+        const result = await runTransaction(ref(db, `catalog/${pid}/stock`), cur => {
+          if (cur === null) return null;
+          const n = Math.max(0, Number(cur) || 0);
+          available = n;
+          if (n < qty) return; // 不夠：放棄這次交易
+          return n - qty;
+        });
+        if (!result.committed || result.snapshot.val() === null) {
+          await releaseStock(done);
+          return { ok: false, pid, available };
+        }
+        done.push({ pid, qty });
+      }
+      return { ok: true, done };
+    }
+
+    async function releaseStock(done) {
+      for (const d of (done || [])) {
+        try {
+          await runTransaction(ref(db, `catalog/${d.pid}/stock`), cur => Math.max(0, Number(cur) || 0) + d.qty);
+        } catch (e) { console.warn("庫存還原失敗", e); }
+      }
+    }
   </script>
 </body>
 </html>
