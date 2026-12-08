@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>奶油雜貨店</title>
+  <title>奶油熊雜貨店</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   
@@ -60,7 +60,7 @@
           <i class="fa-solid fa-cookie-bite text-base sm:text-lg"></i>
         </div>
         <div>
-          <h1 class="text-lg sm:text-2xl font-bold tracking-wide text-[#4A4543] leading-tight">奶油雜貨店</h1>
+          <h1 class="text-lg sm:text-2xl font-bold tracking-wide text-[#4A4543] leading-tight">奶油熊雜貨店</h1>
           <p class="text-xs text-[#7A726E] font-medium tracking-normal">Butter Variety Store</p>
         </div>
       </div>
@@ -1291,7 +1291,7 @@
     function buildOrderText(o, kind) {
       const titles = { cookie: "餅乾訂購明細", cookieStock: "餅乾現貨訂購明細", stock: "現貨結單明細", live: "連線喊單明細" };
       const items = o.items || [];
-      let t = `【奶油雜貨店 ${titles[kind] || "訂購明細"}】\n`;
+      let t = `【奶油熊雜貨店 ${titles[kind] || "訂購明細"}】\n`;
       if (kind === "stock" || kind === "live") t += `下單平台：${o.platform || ""}\n`;
       t += `訂購人：${o.customerName || ""}\n`;
       if (o.phone) t += `聯絡電話：${o.phone}\n`;
