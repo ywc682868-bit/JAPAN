@@ -2121,7 +2121,10 @@
       btns.forEach(b => b && (b.disabled = true));
       // 等下載開始後再清空
       setTimeout(() => {
-        remove(ref(db, "orders")).then(() => {
+        // 資料庫規則只允許一筆一筆刪訂單（orders/{訂單id}），所以用多路徑更新一次刪掉每一筆
+        const updates = {};
+        orders.forEach(o => { if (o.id) updates[`orders/${o.id}`] = null; });
+        update(ref(db), updates).then(() => {
           closeClearOrders();
           alert("已清空全部排隊清單。");
         }).catch(err => {
