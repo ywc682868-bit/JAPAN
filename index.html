@@ -35,6 +35,10 @@
     .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
 
     html { scroll-behavior: smooth; }
+
+    /* 數量輸入框：隱藏上下箭頭 */
+    .qty-input::-webkit-outer-spin-button, .qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .qty-input { -moz-appearance: textfield; }
   </style>
 
   <script type="importmap">
@@ -639,7 +643,7 @@
           <span class="text-xs text-[#A39E9A]">數量</span>
           <div class="flex items-center gap-2">
             <button type="button" ${orderable ? '' : 'disabled'} onclick="updateCart('${id}', -1)" class="w-10 h-10 rounded-xl border border-[#D5D0CC] bg-white font-bold text-[#7A726E] disabled:opacity-30">-</button>
-            <span class="w-8 text-center font-bold text-[#4A4543]">${qty}</span>
+            <input type="number" inputmode="numeric" min="0" ${Number.isFinite(getMaxOrderQty(item)) ? `max="${getMaxOrderQty(item)}"` : ''} value="${qty}" ${orderable ? '' : 'disabled'} onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="setCartQty('${id}', this.value)" aria-label="數量" class="qty-input w-16 p-2 text-center font-bold text-base bg-white border border-[#D5D0CC] rounded-xl focus:outline-none disabled:opacity-40 text-[#4A4543]">
             <button type="button" ${orderable ? '' : 'disabled'} onclick="updateCart('${id}', 1)" class="w-10 h-10 rounded-xl bg-[#8F9E93] font-bold text-white disabled:bg-gray-300">+</button>
           </div>
         </div>
@@ -1073,7 +1077,7 @@
             <span class="text-xs text-[#A39E9A]">數量</span>
             <div class="flex items-center gap-2">
               <button type="button" ${isOutOfStock ? 'disabled' : ''} onclick="updateCart('${id}', -1)" class="w-8 h-8 rounded-xl border border-[#D5D0CC] bg-white font-bold text-[#7A726E] hover:bg-[#EFECE9] disabled:opacity-30 disabled:cursor-not-allowed transition-all text-sm">-</button>
-              <span class="w-6 text-center font-bold ${isOutOfStock ? 'text-gray-400' : 'text-[#4A4543]'} text-sm">${qty}</span>
+              <input type="number" inputmode="numeric" min="0" ${Number.isFinite(getMaxOrderQty(item)) ? `max="${getMaxOrderQty(item)}"` : ''} value="${qty}" ${isOutOfStock ? 'disabled' : ''} onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="setCartQty('${id}', this.value)" aria-label="數量" class="qty-input w-14 p-1 text-center font-bold text-sm bg-white border border-[#D5D0CC] rounded-lg focus:outline-none disabled:opacity-40 ${isOutOfStock ? 'text-gray-400' : 'text-[#4A4543]'}">
               <button type="button" ${isOutOfStock ? 'disabled' : ''} onclick="updateCart('${id}', 1)" class="w-8 h-8 rounded-xl bg-[#8F9E93] disabled:bg-gray-300 disabled:cursor-not-allowed font-bold text-white transition-all text-sm">+</button>
             </div>
           </div>
@@ -1110,6 +1114,36 @@
       if (next <= 0) delete currentCart[key];
       else currentCart[key] = next;
       
+      renderCatalog();
+      renderCart();
+      renderWallItemModal();
+    };
+
+    // 直接輸入數量（點數字就能打字，不用一直按 +）
+    window.setCartQty = function(id, val) {
+      const item = catalogProducts[id];
+      if (!item || !isProductOrderable(item)) return;
+      const sizes = getProductSizes(item);
+      let key = id;
+      if (sizes.length) {
+        const size = selectedSizes[id];
+        if (!size) {
+          alert("請先選擇選項（尺寸／出貨日）");
+          renderCatalog();
+          renderWallItemModal();
+          return;
+        }
+        key = makeCartKey(id, size);
+      }
+      let n = Math.max(0, parseInt(val, 10) || 0);
+      const maxQty = getMaxOrderQty(item);
+      const others = getProductCartTotal(id) - (currentCart[key] || 0); // 同商品其他選項已選的數量
+      if (others + n > maxQty) {
+        n = Math.max(0, maxQty - others);
+        alert(`此商品目前現貨僅剩 ${maxQty} 件，已幫您調整為 ${n} 件`);
+      }
+      if (n <= 0) delete currentCart[key];
+      else currentCart[key] = n;
       renderCatalog();
       renderCart();
       renderWallItemModal();
