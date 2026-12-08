@@ -644,7 +644,7 @@
           <span class="text-xs text-[#A39E9A]">數量</span>
           <div class="flex items-center gap-2">
             <button type="button" ${orderable ? '' : 'disabled'} onclick="updateCart('${id}', -1)" class="w-10 h-10 rounded-xl border border-[#D5D0CC] bg-white font-bold text-[#7A726E] disabled:opacity-30">-</button>
-            <input type="number" inputmode="numeric" min="0" ${Number.isFinite(getMaxOrderQty(item)) ? `max="${getMaxOrderQty(item)}"` : ''} value="${qty}" ${orderable ? '' : 'disabled'} onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="setCartQty('${id}', this.value)" aria-label="數量" class="qty-input w-16 p-2 text-center font-bold text-base bg-white border border-[#D5D0CC] rounded-xl focus:outline-none disabled:opacity-40 text-[#4A4543]">
+            <input type="number" inputmode="numeric" min="0" value="${qty}" ${orderable ? '' : 'disabled'} onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="setCartQty('${id}', this.value)" aria-label="數量" class="qty-input w-16 p-2 text-center font-bold text-base bg-white border border-[#D5D0CC] rounded-xl focus:outline-none disabled:opacity-40 text-[#4A4543]">
             <button type="button" ${orderable ? '' : 'disabled'} onclick="updateCart('${id}', 1)" class="w-10 h-10 rounded-xl bg-[#8F9E93] font-bold text-white disabled:bg-gray-300">+</button>
           </div>
         </div>
@@ -1058,9 +1058,9 @@
         if (isOutOfStock) {
           stockBadgeText = soldOutLabel;
         } else if (stockMode || isCookieItem(item)) {
-          stockBadgeText = `現貨 ${availableStock}`;
+          stockBadgeText = '有現貨';
         } else {
-          stockBadgeText = availableStock > 0 ? `可排隊・現貨 ${availableStock}` : '可排隊';
+          stockBadgeText = availableStock > 0 ? '可排隊・有現貨' : '可排隊';
         }
 
         card.innerHTML = `
@@ -1098,7 +1098,7 @@
             <span class="text-xs text-[#A39E9A]">數量</span>
             <div class="flex items-center gap-2">
               <button type="button" ${isOutOfStock ? 'disabled' : ''} onclick="updateCart('${id}', -1)" class="w-8 h-8 rounded-xl border border-[#D5D0CC] bg-white font-bold text-[#7A726E] hover:bg-[#EFECE9] disabled:opacity-30 disabled:cursor-not-allowed transition-all text-sm">-</button>
-              <input type="number" inputmode="numeric" min="0" ${Number.isFinite(getMaxOrderQty(item)) ? `max="${getMaxOrderQty(item)}"` : ''} value="${qty}" ${isOutOfStock ? 'disabled' : ''} onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="setCartQty('${id}', this.value)" aria-label="數量" class="qty-input w-14 p-1 text-center font-bold text-sm bg-white border border-[#D5D0CC] rounded-lg focus:outline-none disabled:opacity-40 ${isOutOfStock ? 'text-gray-400' : 'text-[#4A4543]'}">
+              <input type="number" inputmode="numeric" min="0" value="${qty}" ${isOutOfStock ? 'disabled' : ''} onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" onchange="setCartQty('${id}', this.value)" aria-label="數量" class="qty-input w-14 p-1 text-center font-bold text-sm bg-white border border-[#D5D0CC] rounded-lg focus:outline-none disabled:opacity-40 ${isOutOfStock ? 'text-gray-400' : 'text-[#4A4543]'}">
               <button type="button" ${isOutOfStock ? 'disabled' : ''} onclick="updateCart('${id}', 1)" class="w-8 h-8 rounded-xl bg-[#8F9E93] disabled:bg-gray-300 disabled:cursor-not-allowed font-bold text-white transition-all text-sm">+</button>
             </div>
           </div>
@@ -1128,7 +1128,7 @@
       const next = currentQty + change;
 
       if (change > 0 && getProductCartTotal(id) + change > maxQty) {
-        alert(`此商品目前現貨僅剩 ${maxQty} 件`);
+        alert("此商品現貨數量不足，無法再增加");
         return;
       }
 
@@ -1161,7 +1161,7 @@
       const others = getProductCartTotal(id) - (currentCart[key] || 0); // 同商品其他選項已選的數量
       if (others + n > maxQty) {
         n = Math.max(0, maxQty - others);
-        alert(`此商品目前現貨僅剩 ${maxQty} 件，已幫您調整為 ${n} 件`);
+        alert(n > 0 ? `此商品現貨數量不足，已幫您調整為目前可購買的 ${n} 件` : "此商品現貨數量不足，目前無法購買");
       }
       if (n <= 0) delete currentCart[key];
       else currentCart[key] = n;
@@ -1326,7 +1326,7 @@
         if (!res.ok) {
           const p = catalogProducts[res.pid];
           if (p) p.stock = res.available; // 用伺服器上最新的剩餘數量更新畫面
-          alert(`抱歉，「${p ? p.name : '該商品'}」剩餘數量不足（目前只剩 ${res.available} 件），已幫您調整數量，請確認後再送出。`);
+          alert(`抱歉，「${p ? p.name : '該商品'}」現貨數量不足，已幫您調整為目前可購買的數量，請確認後再送出。`);
           syncCartWithCatalog();
           renderCatalog();
           renderWallItemModal();
