@@ -122,6 +122,9 @@
     <!-- 客戶分類篩選列 -->
     <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-1" id="client-category-filters"></div>
 
+    <!-- 活動公告（依分類顯示，後台「活動公告」分頁設定） -->
+    <div id="category-notice-area" class="space-y-2"></div>
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
       <!-- 商品列表 -->
       <div class="lg:col-span-2 space-y-3 sm:space-y-4">
@@ -133,6 +136,7 @@
           </div>
           <div id="wall-tabs" class="flex gap-1.5 overflow-x-auto scrollbar-none"></div>
           <div id="wall-info" class="text-sm font-bold"></div>
+          <div id="wall-notice-area" class="space-y-2"></div>
           <div id="wall-stage" class="relative rounded-xl overflow-hidden border border-[#D5D0CC] bg-white" style="-webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action: manipulation;" oncontextmenu="return false;"></div>
           <p class="text-[11px] text-[#A39E9A] leading-relaxed">在想問價的商品上<b>點兩下</b>會出現 ❤️，再點兩下可以取消。闆娘會去拍清晰照片，標好價後照片上會出現綠色價格標籤，點它就能選數量加入訂購清單。❤️ 問價不等於喊單，要加入訂購清單並送出才算。闆娘截單後就無法再喊這面牆的商品。</p>
         </div>
@@ -275,6 +279,8 @@
     let currentCart = {};
     let currentCategoryFilter = "全部";
     let selectedSizes = {};
+    let noticeOpen = {}; // 活動公告展開／收合狀態
+    let descOpen = {};   // 商品說明展開／收合狀態
 
     // ===== 尺寸 =====
     function getProductSizes(item) {
@@ -300,6 +306,78 @@
     function formatSpecSize(spec, size) {
       return [spec, size].map(v => (v || "").toString().trim()).filter(Boolean).join(" / ");
     }
+
+    // ===== 活動公告（每個分類一則，存在 store_settings/categoryNotices） =====
+    // 文字會保留換行；用 [ ] 或 ［ ］ 括起來的字（例如出貨日期）會自動加粗標色
+    function formatNoticeText(text) {
+      return escapeHtml(text || "").replace(/(\[[^\]\n]+\]|［[^］\n]+］)/g, '<b class="text-[#B08889]">$1</b>');
+    }
+
+    function getEnabledNotices() {
+      const all = (storeSettings && storeSettings.categoryNotices) || {};
+      return Object.keys(all)
+        .map(k => ({ key: k, ...(all[k] || {}) }))
+        .filter(n => n.enabled !== false && n.category && (n.title || n.body))
+        .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+    }
+
+    function noticeCardHtml(n, defaultOpen) {
+      const open = (n.key in noticeOpen) ? noticeOpen[n.key] : defaultOpen;
+      return `
+        <details ${open ? 'open' : ''} data-k="${escapeHtml(n.key)}" ontoggle="setNoticeOpen(this.dataset.k, this.open)" class="bg-[#F8F6F4] rounded-2xl border border-[#D5D0CC] shadow-sm" style="border-left: 4px solid #8F9E93;">
+          <summary class="p-3.5 sm:p-4 cursor-pointer select-none flex items-center gap-2 font-bold text-sm sm:text-base text-[#4A4543]">
+            <i class="fa-solid fa-bullhorn text-[#8F9E93]"></i>
+            <span class="flex-1 min-w-0">${escapeHtml(n.title || (n.category + " 公告"))}</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#EFECE9] text-[#7A726E] whitespace-nowrap">${escapeHtml(n.category)}</span>
+            <i class="fa-solid fa-chevron-down text-xs text-[#A39E9A]"></i>
+          </summary>
+          ${n.body ? `<div class="px-3.5 sm:px-4 pb-4 text-xs sm:text-sm text-[#4A4543] whitespace-pre-line leading-relaxed">${formatNoticeText(n.body)}</div>` : ''}
+        </details>`;
+    }
+
+    window.setNoticeOpen = function(key, open) { noticeOpen[key] = open; };
+
+    function setAreaHtml(area, html) {
+      if (area.__html === html) return; // 內容沒變就不重畫，避免客人看到一半被收起來
+      area.__html = html;
+      area.innerHTML = html;
+    }
+
+    // 商品目錄上方：選了某個分類 → 顯示該分類公告（展開）；選「全部」→ 顯示全部公告（只有一則時展開，多則時收合）
+    function renderCategoryNotices() {
+      const area = document.getElementById("category-notice-area");
+      if (!area) return;
+      const notices = getEnabledNotices();
+      const list = currentCategoryFilter === "全部"
+        ? notices
+        : notices.filter(n => n.category.trim() === currentCategoryFilter);
+      const defaultOpen = currentCategoryFilter !== "全部" || list.length === 1;
+      setAreaHtml(area, list.map(n => noticeCardHtml(n, defaultOpen)).join(""));
+    }
+
+    // 掃牆連線：顯示和這面牆同分類的公告
+    function renderWallNotices() {
+      const area = document.getElementById("wall-notice-area");
+      if (!area) return;
+      const w = walls[currentWallId];
+      const cat = (w && w.category ? String(w.category) : "").trim();
+      const list = cat ? getEnabledNotices().filter(n => n.category.trim() === cat) : [];
+      setAreaHtml(area, list.map(n => noticeCardHtml(n, true)).join(""));
+    }
+
+    // ===== 商品說明／成分 =====
+    function descriptionHtml(id, item, forceOpen) {
+      const desc = (item && item.description ? String(item.description) : "").trim();
+      if (!desc) return "";
+      const open = forceOpen || ((id in descOpen) ? descOpen[id] : desc.length <= 120);
+      return `
+        <details ${open ? 'open' : ''} data-k="${escapeHtml(id)}" ontoggle="setDescOpen(this.dataset.k, this.open)" class="mt-2">
+          <summary class="cursor-pointer select-none text-xs font-bold text-[#8F9E93]"><i class="fa-solid fa-circle-info mr-1"></i>商品說明／成分</summary>
+          <div class="mt-1.5 p-2.5 bg-[#EFECE9] rounded-xl text-xs text-[#4A4543] whitespace-pre-line leading-relaxed">${formatNoticeText(desc)}</div>
+        </details>`;
+    }
+
+    window.setDescOpen = function(id, open) { descOpen[id] = open; };
 
     window.selectSize = function(id, size) {
       selectedSizes[id] = size;
@@ -382,6 +460,7 @@
       document.getElementById("catalog-heading")?.classList.toggle("hidden", isWall);
       document.getElementById("customer-product-grid")?.classList.toggle("hidden", isWall);
       document.getElementById("client-category-filters")?.classList.toggle("hidden", isWall);
+      document.getElementById("category-notice-area")?.classList.toggle("hidden", isWall);
     }
 
     function getVisibleWallIds() {
@@ -433,6 +512,7 @@
 
       const w = walls[currentWallId];
       renderWallInfo();
+      renderWallNotices();
 
       const stage = document.getElementById("wall-stage");
       if (stage.dataset.wall !== currentWallId) {
@@ -548,6 +628,7 @@
             ${orderable ? '' : `<p class="text-xs font-bold text-red-600">${item.wallId && !isWallOpen(walls[item.wallId]) ? '這面牆已截單' : '已完售'}</p>`}
           </div>
         </div>
+        ${descriptionHtml(id, item, true)}
         ${sizes.length ? `
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs text-[#A39E9A]">尺寸</span>
@@ -758,6 +839,7 @@
     onValue(ref(db, "store_settings"), (snapshot) => {
       storeSettings = snapshot.val() || { mode: "live", igUrl: DEFAULT_IG_URL };
       applyStoreModeUI();
+      renderCategoryNotices();
       syncCartWithCatalog();
       renderCatalog();
       renderCart();
@@ -899,6 +981,7 @@
         btn.className = `px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${isActive ? 'bg-[#B08889] text-white shadow-sm' : 'bg-[#F8F6F4] text-[#7A726E] border border-[#D5D0CC] hover:bg-white'}`;
         container.appendChild(btn);
       });
+      renderCategoryNotices();
     }
 
     function renderCatalog() {
@@ -947,7 +1030,7 @@
         const card = document.createElement("div");
         card.className = `bg-[#F8F6F4] p-3.5 sm:p-4 rounded-2xl border border-[#D5D0CC] shadow-sm flex flex-col justify-between transition-all ${isOutOfStock ? 'opacity-60 bg-gray-100 border-gray-300' : ''}`;
         
-        const specTag = item.spec && item.spec.trim() !== '' ? `<span class="text-xs bg-[#EFECE9] text-[#7A726E] px-2 py-0.5 rounded-lg font-medium">${item.spec}</span>` : '';
+        const specTag = item.spec && item.spec.trim() !== '' ? `<span class="text-xs bg-[#EFECE9] text-[#7A726E] px-2 py-0.5 rounded-lg font-medium">${escapeHtml(item.spec)}</span>` : '';
         const soldOutLabel = item.isOutOfStock ? '已完售' : '無現貨';
         let stockBadgeText;
         if (isOutOfStock) {
@@ -970,11 +1053,10 @@
               ${isOutOfStock ? `<div class="absolute inset-0 bg-gray-900 bg-opacity-40 z-10 flex items-center justify-center"><span class="bg-red-600 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-md tracking-wider">${soldOutLabel}</span></div>` : ''}
               ${item.image ? `<img src="${item.image}" class="w-full h-full object-contain rounded-lg ${isOutOfStock ? 'filter grayscale' : ''}" onerror="this.parentElement.style.display='none'">` : `<div class="w-full h-full flex items-center justify-center text-xs text-[#A39E9A] ${isOutOfStock ? 'filter grayscale' : ''}"><i class="fa-regular fa-image mr-1"></i> 無圖片</div>`}
             </div>
-            <div class="flex justify-between items-start gap-2">
-              <h4 class="font-bold ${isOutOfStock ? 'text-gray-400' : 'text-[#4A4543]'} text-sm sm:text-base">${item.name}</h4>
-              ${specTag}
-            </div>
+            <h4 class="font-bold ${isOutOfStock ? 'text-gray-400' : 'text-[#4A4543]'} text-sm sm:text-base break-words">${escapeHtml(item.name)}</h4>
+            ${specTag ? `<div class="mt-1 flex flex-wrap gap-1">${specTag}</div>` : ''}
             <p class="text-sm sm:text-base font-bold ${isOutOfStock ? 'text-gray-400 line-through' : 'text-[#B08889]'} mt-1.5">NT$ ${item.price}</p>
+            ${descriptionHtml(id, item)}
           </div>
           ${hasSizes ? `
           <div class="mt-3 sm:mt-4 pt-3 border-t border-[#EFECE9] space-y-1.5">
