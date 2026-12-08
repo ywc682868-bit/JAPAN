@@ -280,7 +280,6 @@
     let currentCategoryFilter = "全部";
     let selectedSizes = {};
     let noticeOpen = {}; // 活動公告展開／收合狀態
-    let descOpen = {};   // 商品說明展開／收合狀態
 
     // ===== 尺寸 =====
     function getProductSizes(item) {
@@ -365,19 +364,16 @@
       setAreaHtml(area, list.map(n => noticeCardHtml(n, true)).join(""));
     }
 
-    // ===== 商品說明／成分 =====
-    function descriptionHtml(id, item, forceOpen) {
+    // ===== 商品說明／成分（永遠完整顯示，不收合） =====
+    function descriptionHtml(id, item) {
       const desc = (item && item.description ? String(item.description) : "").trim();
       if (!desc) return "";
-      const open = forceOpen || ((id in descOpen) ? descOpen[id] : desc.length <= 120);
       return `
-        <details ${open ? 'open' : ''} data-k="${escapeHtml(id)}" ontoggle="setDescOpen(this.dataset.k, this.open)" class="mt-2">
-          <summary class="cursor-pointer select-none text-xs font-bold text-[#8F9E93]"><i class="fa-solid fa-circle-info mr-1"></i>商品說明／成分</summary>
+        <div class="mt-2">
+          <div class="text-xs font-bold text-[#8F9E93]"><i class="fa-solid fa-circle-info mr-1"></i>商品說明／成分</div>
           <div class="mt-1.5 p-2.5 bg-[#EFECE9] rounded-xl text-xs text-[#4A4543] whitespace-pre-line leading-relaxed">${formatNoticeText(desc)}</div>
-        </details>`;
+        </div>`;
     }
-
-    window.setDescOpen = function(id, open) { descOpen[id] = open; };
 
     window.selectSize = function(id, size) {
       selectedSizes[id] = size;
@@ -628,7 +624,7 @@
             ${orderable ? '' : `<p class="text-xs font-bold text-red-600">${item.wallId && !isWallOpen(walls[item.wallId]) ? '這面牆已截單' : '已完售'}</p>`}
           </div>
         </div>
-        ${descriptionHtml(id, item, true)}
+        ${descriptionHtml(id, item)}
         ${sizes.length ? `
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs text-[#A39E9A]">尺寸</span>
