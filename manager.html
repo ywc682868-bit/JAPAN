@@ -1394,11 +1394,25 @@
         .catch(err => alert("儲存失敗：" + err.message));
     };
 
+    // 刪除商品時，一併清掉它在採購表的勾選、單價、已採購數（含各選項）
+    function procurementCleanupUpdates(ids) {
+      const updates = {};
+      const nodes = [["procurement_status", checkedStatus], ["procurement_local_prices", localPrices], ["procurement_purchased_qty", purchasedQtys]];
+      ids.forEach(id => {
+        nodes.forEach(([node, obj]) => {
+          Object.keys(obj || {}).forEach(k => {
+            if (k === id || k.startsWith(id + "__")) updates[`${node}/${k}`] = null;
+          });
+        });
+      });
+      return updates;
+    }
+
     window.deleteProduct = function(e, id, productName) {
       if (e) e.stopPropagation();
       const label = productName ? `「${productName}」` : '此商品';
-      if (confirm(`確定要刪除${label}嗎？`)) {
-        remove(ref(db, `catalog/${id}`)).catch(err => {
+      if (confirm(`確定要刪除${label}嗎？\n（採購與庫存統計也會一併移除）`)) {
+        update(ref(db), { [`catalog/${id}`]: null, ...procurementCleanupUpdates([id]) }).catch(err => {
           alert("刪除失敗：" + err.message);
         });
       }
@@ -1555,6 +1569,8 @@
 
       orders.forEach(o => (o.items || []).forEach(i => {
         const info = getUnifiedKeyAndInfo(i);
+        // 商品管理已刪除（找不到對應商品）的品項，不再列入採購統計
+        if (!info.productId) return;
         const regPrice = Number(i.price || 0);
         categories.add(info.category);
 
@@ -2324,8 +2340,8 @@
       if (ids.length === 0) return;
       const names = ids.slice(0, 10).map(id => "・" + (catalog[id].name || "") + (catalog[id].spec ? `（${catalog[id].spec}）` : "")).join("\n");
       const more = ids.length > 10 ? `\n…等共 ${ids.length} 項` : "";
-      if (!confirm(`確定要刪除這 ${ids.length} 項商品嗎？刪除後無法復原。\n（已經喊單的訂單不會被刪除）\n\n${names}${more}`)) return;
-      const updates = {};
+      if (!confirm(`確定要刪除這 ${ids.length} 項商品嗎？刪除後無法復原。\n（採購與庫存統計也會一併移除；已經喊單的訂單不會被刪除）\n\n${names}${more}`)) return;
+      const updates = procurementCleanupUpdates(ids);
       ids.forEach(id => { updates[`catalog/${id}`] = null; });
       update(ref(db), updates).then(() => {
         selectedProducts.clear();
