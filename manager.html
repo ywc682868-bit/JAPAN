@@ -111,7 +111,7 @@
       <button onclick="switchTab('queue')" id="tab-btn-queue" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">排隊清單</button>
       <button onclick="switchTab('products')" id="tab-btn-products" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">商品管理</button>
       <button onclick="switchTab('walls')" id="tab-btn-walls" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">📷 掃牆上架</button>
-      <button onclick="switchTab('notices')" id="tab-btn-notices" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">📢 活動公告</button>
+      <button onclick="switchTab('notices')" id="tab-btn-notices" class="flex-1 min-w-[90px] py-2 sm:py-2.5 font-bold text-xs sm:text-sm text-[#7A726E] hover:bg-[#EFECE9] rounded-xl transition-all whitespace-nowrap">📢 公告與分類</button>
     </div>
 
     <!-- 1. 採購與庫存統計表 -->
@@ -256,6 +256,11 @@
 
     <!-- 5. 活動公告 -->
     <div id="tab-notices" class="hidden bg-[#F8F6F4] rounded-2xl shadow-sm border border-[#D5D0CC] p-3 sm:p-6 space-y-4">
+      <div class="border border-[#D5D0CC] p-4 sm:p-5 rounded-2xl bg-[#FAF9F7] space-y-3">
+        <h3 class="font-bold text-[#4A4543] text-sm sm:text-base flex items-center gap-2"><i class="fa-solid fa-tags text-[#B08889]"></i>前台分類標籤順序</h3>
+        <p class="text-[11px] text-[#7A726E] leading-relaxed">用 ↑ ↓ 調整客人看到的分類標籤順序；按「設為預設」決定客人一打開網站時先顯示哪個分類（例如現在主打餅乾，就把「聖誕節餅乾」設為預設）。「全部」固定在最前面。</p>
+        <div id="category-order-list" class="space-y-1.5"></div>
+      </div>
       <div class="border border-[#D5D0CC] p-4 sm:p-5 rounded-2xl bg-[#FAF9F7] space-y-3">
         <h3 id="notice-form-title" class="font-bold text-[#4A4543] text-sm sm:text-base flex items-center gap-2"><i class="fa-solid fa-bullhorn text-[#B08889]"></i>新增活動公告</h3>
         <p class="text-[11px] text-[#7A726E] leading-relaxed">每個分類可以設一則公告（例如出貨日期、注意事項）。客人點到該分類時，公告會展開顯示在商品上方；選「全部」時會列出所有公告；掃牆連線也會顯示同分類的公告。可直接貼上含表情符號、換行的文字；用 [ ] 或 ［ ］ 括起來的字（例如 [12/21寄出]）會自動加粗標色。原本的「喊單須知」不受影響。</p>
@@ -520,6 +525,7 @@
         renderStoreModeUI();
         renderProducts();
         renderNotices();
+        renderCategoryOrder();
         renderProcurement();
       });
       onValue(ref(db, "catalog"), s => { catalog = s.val() || {}; catalogLoaded = true; renderAll(); });
@@ -558,7 +564,7 @@
       if (tab === 'queue') renderQueue();
       if (tab === 'procurement') renderProcurement();
       if (tab === 'walls') renderWallAdmin();
-      if (tab === 'notices') renderNotices();
+      if (tab === 'notices') { renderNotices(); renderCategoryOrder(); }
     };
 
     // ===== 活動公告（store_settings/categoryNotices/{分類key}） =====
@@ -632,6 +638,54 @@
       remove(ref(db, `store_settings/categoryNotices/${key}`)).catch(err => alert("刪除失敗：" + err.message));
     };
 
+    // ===== 前台分類標籤順序／預設分類（store_settings/categoryOrder、defaultCategory） =====
+    function getFrontCategories() {
+      // 前台的分類標籤只來自「非掃牆」商品
+      const cats = new Set();
+      Object.values(catalog).forEach(p => { if (p && p.category && !p.wallId) cats.add(p.category.trim()); });
+      const order = storeSettings && storeSettings.categoryOrder ? Object.values(storeSettings.categoryOrder) : [];
+      const rank = c => { const i = order.indexOf(c); return i < 0 ? 9999 : i; };
+      return [...cats].sort((a, b) => rank(a) - rank(b));
+    }
+
+    window.moveCategory = function(cat, dir) {
+      const list = getFrontCategories();
+      const i = list.indexOf(cat), j = i + dir;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      update(ref(db, "store_settings"), { categoryOrder: list }).catch(err => alert("儲存失敗：" + err.message));
+    };
+
+    window.setDefaultCategory = function(cat) {
+      update(ref(db, "store_settings"), { defaultCategory: cat === "全部" ? null : cat }).catch(err => alert("儲存失敗：" + err.message));
+    };
+
+    function renderCategoryOrder() {
+      const el = document.getElementById("category-order-list");
+      if (!el) return;
+      const list = getFrontCategories();
+      const def = (storeSettings && storeSettings.defaultCategory) || "全部";
+      const defBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#8F9E93] text-white whitespace-nowrap">開站預設顯示</span>`;
+      const defBtn = (c) => `<button type="button" data-c="${escapeHtml(c)}" onclick="setDefaultCategory(this.dataset.c)" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-[#D5D0CC] text-[#7A726E] whitespace-nowrap">設為預設</button>`;
+      const arrow = "w-8 h-8 rounded-lg bg-white border border-[#D5D0CC] text-[#7A726E] text-sm font-bold disabled:opacity-30";
+      const rowAll = `
+        <div class="flex items-center gap-2 bg-white border border-[#EFECE9] rounded-xl p-2">
+          <span class="w-[4.25rem]"></span>
+          <span class="flex-1 text-sm font-bold text-[#4A4543]">全部</span>
+          ${def === "全部" ? defBadge : defBtn("全部")}
+        </div>`;
+      const rows = list.map((c, i) => `
+        <div class="flex items-center gap-2 bg-white border ${def === c ? 'border-[#8F9E93]' : 'border-[#EFECE9]'} rounded-xl p-2">
+          <button type="button" data-c="${escapeHtml(c)}" onclick="moveCategory(this.dataset.c, -1)" ${i === 0 ? 'disabled' : ''} class="${arrow}" title="往前移">↑</button>
+          <button type="button" data-c="${escapeHtml(c)}" onclick="moveCategory(this.dataset.c, 1)" ${i === list.length - 1 ? 'disabled' : ''} class="${arrow}" title="往後移">↓</button>
+          <span class="flex-1 text-sm font-bold text-[#4A4543]">${escapeHtml(c)}</span>
+          ${def === c ? defBadge : defBtn(c)}
+        </div>`).join("");
+      const warn = def !== "全部" && !list.includes(def)
+        ? `<p class="text-[11px] font-bold text-[#B08889]">⚠️ 預設分類「${escapeHtml(def)}」目前沒有商品，前台會顯示「全部」。</p>` : "";
+      el.innerHTML = rowAll + (rows || `<p class="text-xs text-[#A39E9A] py-2">還沒有商品分類。</p>`) + warn;
+    }
+
     function renderNotices() {
       const listEl = document.getElementById("notice-list");
       if (!listEl) return;
@@ -668,6 +722,7 @@
     }
 
     function renderAll() {
+      renderCategoryOrder();
       renderProcurement();
       renderQueue();
       renderProducts();
@@ -1081,7 +1136,8 @@
 
     function isProductOrderable(item, mode) {
       if (!item || item.isOutOfStock) return false;
-      if ((mode || storeSettings.mode) === "stock_only") return getProductStock(item) > 0;
+      // 結束連線的全部商品，以及任何時候的餅乾，都要有現貨才能下單（和前台一致）
+      if ((mode || storeSettings.mode) === "stock_only" || isCookieCategory(item.category)) return getProductStock(item) > 0;
       return true;
     }
 
@@ -2154,7 +2210,7 @@
         let stockText;
         if (item.isOutOfStock) {
           stockText = `已完售/停止喊單`;
-        } else if (isLiveMode) {
+        } else if (isLiveMode && !isCookieCategory(item.category)) {
           stockText = currentStock > 0 ? `可排隊・現貨 ${currentStock}` : `可排隊`;
         } else {
           stockText = currentStock > 0 ? `現貨：${currentStock}` : `無現貨 (0)`;
@@ -2301,7 +2357,7 @@
         const sizes = parseSizes(item.sizes);
         let status, statusCls;
         if (item.isOutOfStock) { status = "已完售/停止喊單"; statusCls = "bg-red-100 text-red-700"; }
-        else if (isLiveMode) { status = stock > 0 ? `可排隊・現貨 ${stock}` : "可排隊"; statusCls = "bg-green-100 text-green-700"; }
+        else if (isLiveMode && !isCookieCategory(item.category)) { status = stock > 0 ? `可排隊・現貨 ${stock}` : "可排隊"; statusCls = "bg-green-100 text-green-700"; }
         else { status = stock > 0 ? `現貨 ${stock}` : "無現貨 (0)"; statusCls = stock > 0 ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"; }
         return `
           <tr class="${sel ? '' : 'hover:bg-white'} cursor-pointer" style="${sel ? 'background-color: rgba(176, 136, 137, 0.15);' : ''}" onclick="if(!event.target.closest('input,button')) toggleProductSelect('${id}')">
